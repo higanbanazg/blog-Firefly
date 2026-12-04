@@ -5,10 +5,7 @@
 @import './waves.css';
 @import './transition.css';
 @import './custom-scrollbar.css';
-@import './gallery.css';
-@import './anime-bangumi.css';
 @import './tags.css';
-@import './display-settings.css';
 @import './categories.css';
 
 @plugin '@tailwindcss/typography';
@@ -19,7 +16,7 @@
 /* Tailwind v4 配置 - 从 tailwind.config.cjs 迁移 */
 @theme {
   --font-sans:
-    'Roboto', 'sans-serif', ui-sans-serif, system-ui, sans-serif,
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif,
     'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 }
 

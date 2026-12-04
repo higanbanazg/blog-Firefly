@@ -26,14 +26,11 @@ import remarkAdmonitionToBlockquoteCallout from "remark-admonition-to-blockquote
 import remarkDirective from "remark-directive"; /* Handle directives */
 import remarkMath from "remark-math";
 import remarkSectionize from "remark-sectionize";
-import {
-	expressiveCodeConfig,
-	fontConfig,
-	fontsList,
-	mermaidConfig,
-	plantumlConfig,
-	siteConfig,
-} from "./src/config";
+import { expressiveCodeConfig } from "./src/config/expressiveCodeConfig";
+import { fontConfig, fontsList } from "./src/config/fontConfig";
+import { mermaidConfig } from "./src/config/mermaidConfig";
+import { plantumlConfig } from "./src/config/plantumlConfig";
+import { siteConfig } from "./src/config/siteConfig";
 import I18nKey from "./src/i18n/i18nKey";
 import { i18n } from "./src/i18n/translation";
 import { GithubCardComponent } from "./src/plugins/rehype-component-github-card.mjs";
@@ -60,6 +57,7 @@ if (process.env.NODE_ENV === "development") {
 const adapter = process.env.CF_WORKERS
 	? cloudflare({
 			prerenderEnvironment: "node",
+			imageService: "compile",
 		})
 	: undefined;
 
@@ -244,6 +242,9 @@ export default defineConfig({
 				if (pathname === "/dynamic/comments/") {
 					return false;
 				}
+				if (pathname === "/search/") {
+					return false;
+				}
 				if (pathname === "/friends/" && !siteConfig.pages.friends) {
 					return false;
 				}
@@ -251,9 +252,6 @@ export default defineConfig({
 					return false;
 				}
 				if (pathname === "/sponsor/" && !siteConfig.pages.sponsor) {
-					return false;
-				}
-				if (pathname === "/guestbook/" && !siteConfig.pages.guestbook) {
 					return false;
 				}
 				if (pathname === "/bangumi/" && !siteConfig.pages.bangumi) {

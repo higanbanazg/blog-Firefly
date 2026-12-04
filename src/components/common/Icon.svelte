@@ -1,3 +1,13 @@
+<script module lang="ts">
+import { addCollection } from "@iconify/svelte/offline";
+import iconsData from "@/constants/icons-data.json";
+
+// 注册图标集合（模块加载时仅执行一次，避免每个图标实例重复注册）
+for (const [, data] of Object.entries(iconsData)) {
+	addCollection(data as Parameters<typeof addCollection>[0]);
+}
+</script>
+
 <script lang="ts">
 /**
  * 统一的图标组件 - 使用 @iconify/svelte 离线模式
@@ -7,18 +17,7 @@
  * 无需网络请求，无闪烁，体积小
  */
 
-import Iconify, { addCollection } from "@iconify/svelte/offline";
-
-import iconsData from "@/constants/icons-data.json";
-
-// 注册图标集合（模块加载时执行一次）
-let collectionsAdded = false;
-if (!collectionsAdded) {
-	for (const [, data] of Object.entries(iconsData)) {
-		addCollection(data as Parameters<typeof addCollection>[0]);
-	}
-	collectionsAdded = true;
-}
+import Iconify from "@iconify/svelte/offline";
 
 interface Props {
 	icon: string;

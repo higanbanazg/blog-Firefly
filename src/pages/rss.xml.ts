@@ -5,13 +5,11 @@ import rss, { type RSSFeedItem } from "@astrojs/rss";
 import I18nKey from "@i18n/i18nKey";
 import { i18n } from "@i18n/translation";
 import { getSortedPosts } from "@utils/content-utils";
-import { formatDateI18nWithTime } from "@utils/date-utils";
 import { url } from "@utils/url-utils";
 import type { APIContext } from "astro";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import sanitizeHtml from "sanitize-html";
 import { siteConfig } from "@/config";
-import pkg from "../../package.json";
 
 function stripInvalidXmlChars(str: string): string {
 	return str.replace(
@@ -21,8 +19,20 @@ function stripInvalidXmlChars(str: string): string {
 	);
 }
 
+function toAbsoluteUrl(value: string, site: string | URL): string {
+	if (!value || /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(value)) {
+		return value;
+	}
+	try {
+		return new URL(value, site).href;
+	} catch {
+		return value;
+	}
+}
+
 export async function GET(context: APIContext): Promise<Response> {
 	const blog = await getSortedPosts();
+	const site = context.site ?? siteConfig.site_url;
 	const renderers = await loadRenderers([getMDXRenderer()]);
 	const container = await AstroContainer.create({ renderers });
 	const feedItems: RSSFeedItem[] = [];
@@ -47,10 +57,27 @@ export async function GET(context: APIContext): Promise<Response> {
 			link: url(`/posts/${post.id}/`),
 			content: sanitizeHtml(cleanedContent, {
 				allowedTags: sanitizeHtml.defaults.allowedTags.concat(["img"]),
+				transformTags: {
+					img: (tagName, attribs) => ({
+						tagName,
+						attribs: {
+							...attribs,
+							...(attribs.src ? { src: toAbsoluteUrl(attribs.src, site) } : {}),
+						},
+					}),
+					a: (tagName, attribs) => ({
+						tagName,
+						attribs: {
+							...attribs,
+							...(attribs.href
+								? { href: toAbsoluteUrl(attribs.href, site) }
+								: {}),
+						},
+					}),
+				},
 			}),
 		});
 	}
-	const site = context.site ?? "https://firefly.cuteleaf.cn";
 	// RSS 2.0 推荐 feed 自报家门。阅读器换源、W3C Feed Validator 校验、搜索引擎
 	// 认领 feed 都读这一项；缺了它，同一份 feed 从不同地址抓到会被当成两份。
 	// atom 命名空间必须一起声明，否则 atom: 前缀在 XML 里是未定义的。
@@ -66,10 +93,7 @@ export async function GET(context: APIContext): Promise<Response> {
 		site,
 		xmlns: { atom: "http://www.w3.org/2005/Atom" },
 		customData: `<atom:link href="${feedUrl}" rel="self" type="application/rss+xml"/>
-		<templateTheme>Firefly</templateTheme>
-		<templateThemeVersion>${pkg.version}</templateThemeVersion>
-		<templateThemeUrl>https://github.com/CuteLeaf/Firefly</templateThemeUrl>
-		<lastBuildDate>${formatDateI18nWithTime(new Date())}</lastBuildDate>`,
+		<lastBuildDate>${new Date().toUTCString()}</lastBuildDate>`,
 		items: feedItems,
 	});
 }

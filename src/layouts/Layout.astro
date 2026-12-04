@@ -15,6 +15,7 @@ import {
 	displaySettingsConfig,
 	expressiveCodeConfig,
 	profileConfig,
+	sakuraConfig,
 	siteConfig,
 } from "@/config";
 import {
@@ -110,6 +111,9 @@ const effectiveKeywords =
 
 const favicons: Favicon[] =
 	siteConfig.favicon.length > 0 ? siteConfig.favicon : defaultFavicons;
+const appleTouchIcon = favicons.find((f) => f.sizes === "180x180");
+const shouldRenderSakura =
+	sakuraConfig.enable || displaySettingsConfig.sakuraSwitchable;
 
 // const siteLang = siteConfig.lang.replace('_', '-')
 if (!lang) {
@@ -168,7 +172,7 @@ const siteLang = lang.replace("_", "-");
     <meta name="author" content={profileConfig.name} />
 
     <meta property="og:site_name" content={siteConfig.title} />
-    <meta property="og:url" content={Astro.url} />
+    <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={pageTitle} />
     <meta
       property="og:description"
@@ -183,8 +187,11 @@ const siteLang = lang.replace("_", "-");
       )
     }
 
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content={Astro.url} />
+    <meta
+      name="twitter:card"
+      content={ogImageUrl ? "summary_large_image" : "summary"}
+    />
+    <meta name="twitter:url" content={canonicalUrl} />
     <meta name="twitter:title" content={pageTitle} />
     <meta
       name="twitter:description"
@@ -192,7 +199,7 @@ const siteLang = lang.replace("_", "-");
     />
     {ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
 
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="generator" content={Astro.generator} />
     {
       favicons.map((favicon) => (
@@ -203,6 +210,19 @@ const siteLang = lang.replace("_", "-");
           media={favicon.theme && `(prefers-color-scheme: ${favicon.theme})`}
         />
       ))
+    }
+    {
+      appleTouchIcon && (
+        <link
+          rel="apple-touch-icon"
+          sizes={appleTouchIcon.sizes}
+          href={
+            appleTouchIcon.src.startsWith("/")
+              ? url(appleTouchIcon.src)
+              : appleTouchIcon.src
+          }
+        />
+      )
     }
 
     <!-- 为特定域名的图片添加 referrerpolicy 以解决 403 问题 -->
@@ -631,8 +651,8 @@ const siteLang = lang.replace("_", "-");
 
 
 
-    <!-- Sakura Effect -->
-    <SakuraEffect />
+    <!-- Sakura Effect（仅在启用樱花或允许用户切换时加载） -->
+    {shouldRenderSakura && <SakuraEffect />}
 
     <!-- Fancybox Manager -->
     <FancyboxManager />
@@ -1529,7 +1549,7 @@ function disableAnimation() {
   // 初始化滚动状态（例如从历史位置恢复时）
   scrollFunction();
 
-  window.onresize = () => {
+  window.addEventListener("resize", () => {
     // calculate the --banner-height-extend, which needs to be a multiple of 4 to avoid blurry text
     let offset = Math.floor(window.innerHeight * (BANNER_HEIGHT_EXTEND / 100));
     offset = offset - (offset % 4);
@@ -1537,7 +1557,7 @@ function disableAnimation() {
       "--banner-height-extend",
       `${offset}px`
     );
-  };
+  });
 
   // 页面加载完成后初始化banner和内容溢出容器
   if (document.readyState === "loading") {
@@ -1760,7 +1780,7 @@ function disableAnimation() {
 
   initImageLoadFadeIn();
   document.addEventListener('astro:page-load', initImageLoadFadeIn);
-  document.addEventListener('swup:contentReplaced', () => {
+  document.addEventListener('swup:content:replace', () => {
     requestAnimationFrame(initImageLoadFadeIn);
   });
 </script>

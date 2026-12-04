@@ -182,7 +182,8 @@ const stats = [
   updateDynamicStats();
 
   // 页面切换时重新更新
-  document.addEventListener("swup:contentReplaced", () => {
+  document.addEventListener("astro:page-load", updateDynamicStats);
+  document.addEventListener("swup:content:replace", () => {
     setTimeout(updateDynamicStats, 100);
   });
 </script>

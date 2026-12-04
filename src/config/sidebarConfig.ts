@@ -55,11 +55,17 @@ const toAdWidget = (ad: AdSlot): WidgetComponentConfig => ({
 	},
 });
 
-// 数组顺序即渲染顺序，所以广告统一排在各栏最前面。想让它跟着页面滚动就把
-// position 设成 sticky——sticky 组件本来就排在所有 top 组件之后。
-const adsFor = (side: AdSlot["side"]): WidgetComponentConfig[] =>
+// top 位置的广告排在各栏最前面，sticky 位置的广告排在各栏最后面（例如左侧栏的分类/标签下方，
+// 即左下角位置；右侧栏的日历/目录下方），避免把原本的侧边栏底部广告位挤到上方。
+const adsFor = (
+	side: AdSlot["side"],
+	position?: AdSlot["position"],
+): WidgetComponentConfig[] =>
 	(adsData as AdSlot[])
-		.filter((a) => a.enabled && a.side === side)
+		.filter(
+			(a) =>
+				a.enabled && a.side === side && (!position || a.position === position),
+		)
 		.map(toAdWidget);
 
 /**
@@ -100,7 +106,7 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 	// hideOnNonPostPage 是否在非文章详情页隐藏该组件（true=仅文章详情页显示）
 	// specificConfig 组件专属配置
 	leftComponents: [
-		...adsFor("left"),
+		...adsFor("left", "top"),
 		{
 			// 组件类型：用户资料组件
 			type: "profile",
@@ -151,11 +157,12 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 				collapseThreshold: 10,
 			},
 		},
+		...adsFor("left", "sticky"),
 	],
 
 	// 右侧边栏组件配置列表
 	rightComponents: [
-		...adsFor("right"),
+		...adsFor("right", "top"),
 		{
 			// 组件类型：最新动态组件
 			type: "dynamic",
@@ -231,6 +238,7 @@ export const sidebarLayoutConfig: SidebarLayoutConfig = {
 			// 是否在非文章详情页隐藏
 			hideOnNonPostPage: true,
 		},
+		...adsFor("right", "sticky"),
 	],
 
 	// 移动端底部组件配置列表

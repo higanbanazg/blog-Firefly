@@ -4,7 +4,7 @@
 	// 后台创建时用默认推导值即可。改名会创建新 Worker，旧的不会自动删除。
 	"name": "blog-firefly",
 
-	"compatibility_date": "2025-01-01",
+	"compatibility_date": "2026-08-01",
 
 	// nodejs_compat: 让 Worker 运行时提供 node:* API（Astro 与部分依赖需要）
 	// global_fetch_strictly_public: 按 Astro 官方指南建议开启，让 Worker 里的 fetch()
@@ -21,9 +21,12 @@
 	// 同样默认为 true，每次部署都会生成一个新的、对外可访问的预览 URL。
 	"preview_urls": false,
 
-	// 在 Cloudflare 后台查看 Worker 运行日志与异常，排查线上问题必备
+	// 在 Cloudflare 后台查看 Worker 运行日志与追踪链路，排查线上问题必备
 	"observability": {
-		"enabled": true
+		"enabled": true,
+		"traces": {
+			"enabled": true
+		}
 	}
 
 	// 注意：这里刻意不写 main 和 assets。

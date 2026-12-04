@@ -1,4 +1,5 @@
 <script lang="ts">
+import "@/styles/display-settings.css";
 import {
 	WALLPAPER_BANNER,
 	WALLPAPER_FULLSCREEN,

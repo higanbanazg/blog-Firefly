@@ -1,4 +1,6 @@
 ---
-// KaTeX CSS - 直接在文章页加载
-import "katex/dist/katex.min.css";
+// KaTeX CSS - 使用 ?url 避免 Astro 把静态 CSS 挂进所有文章页的 <head>，
+// 仅在调用方判定文章含数学公式并渲染本组件时才输出 <link rel="stylesheet">
+import katexCssUrl from "katex/dist/katex.min.css?url";
 ---
+<link rel="stylesheet" href={katexCssUrl} />

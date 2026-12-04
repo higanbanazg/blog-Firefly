@@ -131,6 +131,9 @@ const description =
                 <img
                   src={item.imgurl}
                   alt={item.title}
+                  loading="lazy"
+                  decoding="async"
+                  onerror="this.style.display='none'"
                   class="w-full h-full object-cover"
                 />
               </div>

@@ -1,5 +1,8 @@
 ---
+import fs from "node:fs";
+import path from "node:path";
 import { Icon } from "astro-icon/components";
+import sharp from "sharp";
 import WidgetLayout from "@/components/common/WidgetLayout.astro";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
@@ -51,10 +54,30 @@ const getPaddingStyle = (): string => {
 };
 
 const paddingStyle = getPaddingStyle();
-// 使用随机 ID 避免多个广告实例冲突
-const widgetId = `advertisement-${Math.random().toString(36).slice(2, 8)}`;
+// 使用中性 ID/类名，避免被 uBlock/AdGuard 等拦截器的通用 DOM 规则误伤隐藏
+const widgetId = `slot-card-${Math.random().toString(36).slice(2, 8)}`;
 // 当配置了自定义 padding 时，禁用 WidgetLayout 默认的 px-4
 const useContentPadding = !adConfig.padding;
+const imageAlt = adConfig.image?.alt || adConfig.title || "推荐";
+const closeLabel = i18n(I18nKey.announcementClose);
+
+// 构建期读取本地 public 图片尺寸，避免加载时产生布局偏移（CLS）
+let imgWidth: number | undefined;
+let imgHeight: number | undefined;
+if (adConfig.image?.src.startsWith("/")) {
+	try {
+		const localPath = path.join(
+			process.cwd(),
+			"public",
+			adConfig.image.src.slice(1),
+		);
+		if (fs.existsSync(localPath)) {
+			const meta = await sharp(localPath).metadata();
+			imgWidth = meta.width;
+			imgHeight = meta.height;
+		}
+	} catch {}
+}
 ---
 
 <WidgetLayout
@@ -62,19 +85,20 @@ const useContentPadding = !adConfig.padding;
   showTitle={showTitle}
   id={widgetId}
   contentPadding={useContentPadding}
-  class:list={["advertisement-widget group", className]}
+  class:list={["sidebar-slot-card relative group", className]}
   style={style}
 >
   <!-- 关闭按钮 -->
   {adConfig.closable && (
     <button
-      class="close-ad-btn absolute top-2 right-2 w-6 h-6 flex items-center justify-center rounded-full
+      type="button"
+      class="close-slot-btn absolute top-2 right-2 w-6 h-6 flex items-center justify-center rounded-full
         bg-neutral-200 hover:bg-neutral-300 dark:bg-neutral-700 dark:hover:bg-neutral-600
         text-neutral-500 hover:text-neutral-700 dark:text-neutral-400 dark:hover:text-neutral-200
-        transition-all duration-200 z-10 opacity-0 group-hover:opacity-100"
-      title="Close"
-      aria-label="Close"
-      data-ad-id={widgetId}
+        transition-all duration-200 z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      title={closeLabel}
+      aria-label={closeLabel}
+      data-slot-id={widgetId}
     >
       <Icon is:inline name="fa7-solid:xmark" class="w-3.5 h-3.5" aria-hidden="true" />
     </button>
@@ -88,22 +112,28 @@ const useContentPadding = !adConfig.padding;
           <a
             href={adConfig.image.link}
             target={adConfig.image.external ? "_blank" : "_self"}
-            rel={adConfig.image.external ? "noopener noreferrer" : ""}
+            rel={adConfig.image.external ? "sponsored noopener noreferrer" : undefined}
             class="block overflow-hidden rounded-lg"
           >
             <img
               src={adConfig.image.src.startsWith("/") ? url(adConfig.image.src) : adConfig.image.src}
-              alt={adConfig.image.alt || "Advertisement"}
+              alt={imageAlt}
+              width={imgWidth}
+              height={imgHeight}
               class="w-full h-auto"
               loading="lazy"
+              decoding="async"
             />
           </a>
         ) : (
           <img
             src={adConfig.image.src.startsWith("/") ? url(adConfig.image.src) : adConfig.image.src}
-            alt={adConfig.image.alt || "Advertisement"}
+            alt={imageAlt}
+            width={imgWidth}
+            height={imgHeight}
             class="w-full h-auto rounded-lg"
             loading="lazy"
+            decoding="async"
           />
         )}
       </div>
@@ -122,7 +152,7 @@ const useContentPadding = !adConfig.padding;
         <a
           href={adConfig.link.url}
           target={adConfig.link.external ? "_blank" : "_self"}
-          rel={adConfig.link.external ? "noopener noreferrer" : ""}
+          rel={adConfig.link.external ? "sponsored noopener noreferrer" : undefined}
           class="btn-regular inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 hover:scale-105"
         >
           <span>{adConfig.link.text}</span>
@@ -136,16 +166,16 @@ const useContentPadding = !adConfig.padding;
 </WidgetLayout>
 
 <script is:inline data-swup-ignore-script define:vars={{ widgetId, displayCount: adConfig.displayCount ?? -1, isClosable: !!adConfig.closable }}>
-  function initAd() {
+  function initSlotCard() {
     var widget = document.getElementById(widgetId);
     if (!widget) return;
 
-    var wrapper = widget.closest(".advertisement-widget");
+    var wrapper = widget.closest(".sidebar-slot-card");
     if (!wrapper) return;
 
-    // 检查显示次数限制（每个广告独立计数）
+    // 检查显示次数限制（每个卡片独立计数）
     if (displayCount > 0) {
-      var storageKey = "ad-display-" + widgetId;
+      var storageKey = "slot-display-" + widgetId;
       var currentCount = parseInt(localStorage.getItem(storageKey) || "0", 10);
 
       if (currentCount >= displayCount) {
@@ -158,7 +188,7 @@ const useContentPadding = !adConfig.padding;
 
     // 绑定关闭按钮事件
     if (isClosable) {
-      var closeBtn = wrapper.querySelector(".close-ad-btn");
+      var closeBtn = wrapper.querySelector(".close-slot-btn");
       if (closeBtn && !closeBtn.dataset.bound) {
         closeBtn.dataset.bound = "true";
         closeBtn.addEventListener("click", function (e) {
@@ -177,35 +207,34 @@ const useContentPadding = !adConfig.padding;
     }
   }
 
-  initAd();
-  document.addEventListener("swup:contentReplaced", function () {
-    setTimeout(initAd, 100);
-  });
+  initSlotCard();
+  document.addEventListener("astro:page-load", initSlotCard);
+  document.addEventListener("swup:content:replace", initSlotCard);
 </script>
 
 <style>
-  .advertisement-widget {
+  .sidebar-slot-card {
     transition: all 0.3s ease;
   }
 
-  .advertisement-widget:hover {
+  .sidebar-slot-card:hover {
     transform: translateY(-2px);
   }
 
   @media (max-width: 768px) {
-    .advertisement-widget:hover {
+    .sidebar-slot-card:hover {
       transform: none;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .advertisement-widget,
-    .advertisement-widget img,
-    .advertisement-widget a {
+    .sidebar-slot-card,
+    .sidebar-slot-card img,
+    .sidebar-slot-card a {
       transition: none;
     }
 
-    .advertisement-widget:hover {
+    .sidebar-slot-card:hover {
       transform: none;
     }
   }

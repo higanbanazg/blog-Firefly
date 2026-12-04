@@ -216,5 +216,6 @@ function renderRandomPosts() {
 }
 
 renderRandomPosts();
-document.addEventListener('swup:contentReplaced', renderRandomPosts);
+document.addEventListener('astro:page-load', renderRandomPosts);
+document.addEventListener('swup:content:replace', renderRandomPosts);
 </script>

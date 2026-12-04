@@ -43,9 +43,13 @@ export async function getStaticPaths() {
 }
 
 const { entry } = Astro.props;
-const { Content, headings } = await render(entry);
+const { Content, headings, remarkPluginFrontmatter } = await render(entry);
 
-const { remarkPluginFrontmatter } = await render(entry);
+// 仅当正文包含数学公式语法时再加载 KaTeX 样式与字体，避免无公式文章阻塞加载 29KB CSS 与 1MB 字体
+const strippedBody = (entry.body ?? "")
+	.replace(/```[\s\S]*?```/g, "")
+	.replace(/`[^`\n]+`/g, "");
+const hasMath = /\$\$[\s\S]+?\$\$|(?<!\\)\$[^$\n]+\$/.test(strippedBody);
 
 const bannerPostMeta = {
 	title: entry.data.title,
@@ -154,8 +158,8 @@ const relatedPosts = await getRelatedPosts(entry, 5);
   encrypted={!!entry.data.password}
   bannerPostMeta={bannerPostMeta}
 >
-  <!-- KaTeX 按需加载 - 仅在文章页面 -->
-  <KatexManager slot="head" />
+  <!-- KaTeX 按需加载 - 仅在包含数学公式的文章页面 -->
+  {hasMath && <KatexManager slot="head" />}
   
   <script
     is:inline
@@ -379,14 +383,14 @@ const relatedPosts = await getRelatedPosts(entry, 5);
                       {
                         siteConfig.post.sharePoster && (
                           <SharePoster
-                            client:load
+                            client:visible
                             title={entry.data.title}
                             author={entry.data.author || profileConfig.name}
                             description={entry.data.description || entry.data.title}
                             pubDate={formatDateToYYYYMMDD(entry.data.published)}
                             coverImage={posterCoverUrl}
                             coverImageSelector={posterCoverSelector}
-                            url={Astro.url.href}
+                            url={postUrl}
                             siteTitle={siteConfig.title}
                             avatar={posterAvatarUrl}
                             avatarSelector={posterAvatarSelector}
@@ -469,14 +473,14 @@ const relatedPosts = await getRelatedPosts(entry, 5);
                       {
                         siteConfig.post.sharePoster && (
                           <SharePoster
-                            client:load
+                            client:visible
                             title={entry.data.title}
                             author={entry.data.author || profileConfig.name}
                             description={entry.data.description || entry.data.title}
                             pubDate={formatDateToYYYYMMDD(entry.data.published)}
                             coverImage={posterCoverUrl}
                             coverImageSelector={posterCoverSelector}
-                            url={Astro.url.href}
+                            url={postUrl}
                             siteTitle={siteConfig.title}
                             avatar={posterAvatarUrl}
                             avatarSelector={posterAvatarSelector}
@@ -559,34 +563,40 @@ const relatedPosts = await getRelatedPosts(entry, 5);
   }
 
   <script>
-    const card = document.getElementById('outdated-card');
-    const dateStr = card?.dataset.date;
+    function updateOutdatedCard() {
+      const card = document.getElementById('outdated-card');
+      const dateStr = card?.dataset.date;
 
-    if (card && dateStr) {
-      // 讀取伺服器給的日期，用原生 Date 算出差異天數（避免向客戶端打包整個 dayjs）
-      const lastModified = new Date(dateStr);
-      const daysDiff = Math.floor(
-        (Date.now() - lastModified.getTime()) / 86400000,
-      );
-      const threshold = Number(card.dataset.threshold);
+      if (card && dateStr) {
+        // 讀取伺服器給的日期，用原生 Date 算出差異天數（避免向客戶端打包整個 dayjs）
+        const lastModified = new Date(dateStr);
+        const daysDiff = Math.floor(
+          (Date.now() - lastModified.getTime()) / 86400000,
+        );
+        const threshold = Number(card.dataset.threshold);
 
-      // 如果超過閾值，就顯示卡片與提示文字
-      if (daysDiff >= threshold) {
-        card.classList.remove('hidden');
+        // 如果超過閾值，就顯示卡片與提示文字
+        if (daysDiff >= threshold) {
+          card.classList.remove('hidden');
 
-        if (daysDiff >= 1) {
-          const textEl = document.getElementById('days-ago-text');
-          if (textEl && textEl.dataset.template) {
-            textEl.textContent = `，${textEl.dataset.template.replace("{days}", daysDiff.toString())}`;
-          }
+          if (daysDiff >= 1) {
+            const textEl = document.getElementById('days-ago-text');
+            if (textEl && textEl.dataset.template) {
+              textEl.textContent = `，${textEl.dataset.template.replace("{days}", daysDiff.toString())}`;
+            }
 
-          const warningEl = document.getElementById('outdated-warning');
-          if (warningEl) {
-            warningEl.classList.remove('hidden');
+            const warningEl = document.getElementById('outdated-warning');
+            if (warningEl) {
+              warningEl.classList.remove('hidden');
+            }
           }
         }
       }
     }
+
+    updateOutdatedCard();
+    document.addEventListener('astro:page-load', updateOutdatedCard);
+    document.addEventListener('swup:content:replace', updateOutdatedCard);
   </script>
 
   <div

@@ -608,7 +608,8 @@ const postUrlPrefix = url("/posts/");
   initCalendar();
 
   // 页面切换时重新渲染
-  document.addEventListener("swup:contentReplaced", () => {
+  document.addEventListener("astro:page-load", initCalendar);
+  document.addEventListener("swup:content:replace", () => {
     setTimeout(initCalendar, 100);
   });
 </script>

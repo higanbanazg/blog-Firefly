@@ -1,8 +1,15 @@
 ---
-import "@fancyapps/ui/dist/fancybox/fancybox.css";
-import "@/styles/fancybox-custom.css";
-// Fancybox 管理器组件
+// Fancybox 管理器组件（CSS 与 JS 均按需动态加载，避免阻塞无灯箱页面首屏渲染）
+import fancyboxCssUrl from "@fancyapps/ui/dist/fancybox/fancybox.css?url";
+import fancyboxCustomCssUrl from "@/styles/fancybox-custom.css?url";
 ---
+
+<div
+  id="fancybox-assets-meta"
+  hidden
+  data-fancybox-css={fancyboxCssUrl}
+  data-fancybox-custom-css={fancyboxCustomCssUrl}
+></div>
 
 <script>
   let Fancybox: any;
@@ -140,11 +147,42 @@ import "@/styles/fancybox-custom.css";
     await Promise.allSettled(promises);
   }
 
+  let fancyboxCssLoaded = false;
+
+  function loadStylesheet(href: string): Promise<void> {
+    return new Promise((resolve) => {
+      if (document.querySelector(`link[rel="stylesheet"][href="${href}"]`)) {
+        resolve();
+        return;
+      }
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      link.onload = () => resolve();
+      link.onerror = () => resolve();
+      document.head.appendChild(link);
+    });
+  }
+
+  async function ensureFancyboxStyles() {
+    if (fancyboxCssLoaded) return;
+    fancyboxCssLoaded = true;
+    const meta = document.getElementById("fancybox-assets-meta");
+    const urls = [
+      meta?.dataset.fancyboxCss,
+      meta?.dataset.fancyboxCustomCss,
+    ].filter((u): u is string => Boolean(u));
+    await Promise.all(urls.map(loadStylesheet));
+  }
+
   async function setup() {
     if (!document.querySelector(IMG_SELECTOR) && !document.querySelector(LINK_SELECTOR)) return;
 
     if (!Fancybox) {
-      const mod = await import("@fancyapps/ui");
+      const [mod] = await Promise.all([
+        import("@fancyapps/ui"),
+        ensureFancyboxStyles(),
+      ]);
       Fancybox = mod.Fancybox;
     }
 
