@@ -26,6 +26,7 @@ import matter from "gray-matter";
 import { pinyin } from "pinyin-pro";
 import sharp from "sharp";
 import { siteConfig } from "../../src/config/siteConfig";
+import type { GalleryAlbum } from "../../src/types/galleryConfig";
 import type { AdSlot } from "../../src/types/sidebarConfig";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -40,6 +41,9 @@ const DYNAMIC_DIR = path.join(ROOT, "src", "content", "dynamic");
 const DYNAMIC_IMAGES_DIR = path.join(ROOT, "public", "dynamic-images");
 const FRIENDS_JSON = path.join(ROOT, "src", "config", "friends.json");
 const ADS_JSON = path.join(ROOT, "src", "config", "ads.json");
+const GALLERY_JSON = path.join(ROOT, "src", "config", "gallery.json");
+// 相册图片放在 public/gallery/<albumId>/，由 src/utils/gallery-utils.ts 扫描。
+const GALLERY_DIR = path.join(ROOT, "public", "gallery");
 // 广告图和动态图一样要走 public/，不经过 Astro 优化——广告素材经常是动图，
 // 而且换图比换文章勤，不值得为它触发图片重新编译。
 // 目录名故意不叫 ads/banner/promo：uBlock 这类拦截器的规则直接按路径里的
@@ -143,6 +147,9 @@ function stampFileName(now: Date): string {
 /* ---------------------------------- 工具 ---------------------------------- */
 
 // 中文转拼音，其余字符原样保留，规则对齐 scripts/new-post.js。
+// 限制最大长度（80 字符）以避免 Windows 路径超限和过长 URL。
+const MAX_SLUG_LENGTH = 80;
+
 function toSlug(input: string): string {
 	const parts: string[] = [];
 	let buf = "";
@@ -158,12 +165,16 @@ function toSlug(input: string): string {
 		}
 	}
 	if (buf) parts.push(buf);
-	return parts
+	const raw = parts
 		.join("-")
 		.toLowerCase()
 		.replace(/[^a-z0-9-]/g, "-")
 		.replace(/-+/g, "-")
 		.replace(/^-|-$/g, "");
+	if (raw.length <= MAX_SLUG_LENGTH) return raw;
+	const cut = raw.slice(0, MAX_SLUG_LENGTH);
+	const lastDash = cut.lastIndexOf("-");
+	return (lastDash >= 20 ? cut.slice(0, lastDash) : cut).replace(/-+$/, "");
 }
 
 function insideDir(base: string, target: string): boolean {
@@ -342,6 +353,9 @@ function savePost(payload: PostPayload): { slug: string; file: string } {
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.published)) {
 		throw new Error("发布日期格式必须是 YYYY-MM-DD");
 	}
+	if (payload.updated && !/^\d{4}-\d{2}-\d{2}$/.test(payload.updated)) {
+		throw new Error("更新日期格式必须是 YYYY-MM-DD");
+	}
 	const target = path.join(POSTS_DIR, `${slug}.md`);
 	if (!insideDir(POSTS_DIR, target)) throw new Error("非法的 slug 路径");
 
@@ -507,7 +521,7 @@ function serializeFriends(list: FriendPayload[]): string {
 			`\t\t"imgurl": ${JSON.stringify(f.imgurl)},`,
 			`\t\t"desc": ${JSON.stringify(f.desc)},`,
 			`\t\t"siteurl": ${JSON.stringify(f.siteurl)},`,
-			`\t\t"tags": ${JSON.stringify(f.tags)},`,
+			`\t\t"tags": [${f.tags.map((t) => JSON.stringify(t)).join(", ")}],`,
 			`\t\t"weight": ${f.weight},`,
 			`\t\t"enabled": ${f.enabled}`,
 		];
@@ -620,18 +634,333 @@ function saveAds(list: AdSlot[]): { count: number; enabled: number } {
 	};
 }
 
+/* ---------------------------------- 相册 ---------------------------------- */
+
+// 与 src/utils/gallery-utils.ts 的扫描规则保持一致：仅支持位图格式，不含 SVG。
+const GALLERY_IMAGE_EXT = /\.(jpe?g|png|webp|avif|gif)$/i;
+const ALBUM_ID_RE = /^[a-z0-9][a-z0-9-]*$/;
+
+type AlbumPhoto = {
+	name: string;
+	url: string;
+	bytes: number;
+};
+
+type AlbumSummary = {
+	id: string;
+	name: string;
+	description: string;
+	date: string;
+	location: string;
+	tags: string[];
+	cover: string;
+	effectiveCover: string;
+	photoCount: number;
+	encrypted: boolean;
+};
+
+type AlbumPayload = {
+	id: string;
+	originalId: string;
+	name: string;
+	description: string;
+	date: string;
+	location: string;
+	tags: string[];
+	cover: string;
+	password: string;
+	passwordHint: string;
+	remoteUrls: string;
+	photos: AlbumPhoto[];
+	effectiveCover: string;
+};
+
+function readGalleryList(): GalleryAlbum[] {
+	if (!fs.existsSync(GALLERY_JSON)) return [];
+	return JSON.parse(fs.readFileSync(GALLERY_JSON, "utf8")) as GalleryAlbum[];
+}
+
+// 逐字段拼以匹配 Biome JSON 风格，省略空的可选字段避免脏 diff。
+function serializeGallery(list: GalleryAlbum[]): string {
+	if (list.length === 0) return "[]\n";
+	const items = list.map((a) => {
+		const lines: string[] = [
+			`\t\t"id": ${JSON.stringify(a.id)}`,
+			`\t\t"name": ${JSON.stringify(a.name)}`,
+		];
+		if (a.description) {
+			lines.push(`\t\t"description": ${JSON.stringify(a.description)}`);
+		}
+		if (a.date) lines.push(`\t\t"date": ${JSON.stringify(a.date)}`);
+		if (a.location) lines.push(`\t\t"location": ${JSON.stringify(a.location)}`);
+		if (a.tags && a.tags.length > 0) {
+			lines.push(
+				`\t\t"tags": [${a.tags.map((t) => JSON.stringify(t)).join(", ")}]`,
+			);
+		}
+		if (a.cover) lines.push(`\t\t"cover": ${JSON.stringify(a.cover)}`);
+		if (a.password) lines.push(`\t\t"password": ${JSON.stringify(a.password)}`);
+		if (a.passwordHint) {
+			lines.push(`\t\t"passwordHint": ${JSON.stringify(a.passwordHint)}`);
+		}
+		return `\t{\n${lines.join(",\n")}\n\t}`;
+	});
+	return `[\n${items.join(",\n")}\n]\n`;
+}
+
+function scanLocalAlbumPhotos(albumId: string): AlbumPhoto[] {
+	const dir = path.join(GALLERY_DIR, albumId);
+	if (!insideDir(GALLERY_DIR, dir) || !fs.existsSync(dir)) return [];
+	const names = fs
+		.readdirSync(dir)
+		.filter((f) => GALLERY_IMAGE_EXT.test(f))
+		.sort();
+	const coverIdx = names.findIndex((f) => /^cover\./i.test(f));
+	if (coverIdx > 0) {
+		const [coverFile] = names.splice(coverIdx, 1);
+		names.unshift(coverFile);
+	}
+	const out: AlbumPhoto[] = [];
+	for (const name of names) {
+		const full = path.join(dir, name);
+		try {
+			const stat = fs.statSync(full);
+			if (!stat.isFile()) continue;
+			out.push({
+				name,
+				url: `/gallery/${albumId}/${name}`,
+				bytes: stat.size,
+			});
+		} catch {}
+	}
+	return out;
+}
+
+function readRemoteAlbumUrlsRaw(albumId: string): string {
+	const file = path.join(GALLERY_DIR, albumId, "urls.txt");
+	if (!insideDir(GALLERY_DIR, file) || !fs.existsSync(file)) return "";
+	return fs.readFileSync(file, "utf8").replace(/\s+$/, "");
+}
+
+function parseRemoteUrls(raw: string): string[] {
+	return raw
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line && !line.startsWith("#"));
+}
+
+function resolveAlbumCover(
+	album: GalleryAlbum,
+	localPhotos: AlbumPhoto[],
+	remoteUrls: string[],
+): string {
+	if (album.cover) return album.cover;
+	const all = [...localPhotos.map((p) => p.url), ...remoteUrls];
+	const coverFile = all.find((p) => /\/cover\./i.test(p));
+	return coverFile || all[0] || "";
+}
+
+function listAlbums(): AlbumSummary[] {
+	return readGalleryList().map((a) => {
+		const local = scanLocalAlbumPhotos(a.id);
+		const remote = parseRemoteUrls(readRemoteAlbumUrlsRaw(a.id));
+		return {
+			id: a.id,
+			name: a.name,
+			description: a.description || "",
+			date: a.date || "",
+			location: a.location || "",
+			tags: Array.isArray(a.tags) ? a.tags : [],
+			cover: a.cover || "",
+			effectiveCover: resolveAlbumCover(a, local, remote),
+			photoCount: local.length + remote.length,
+			encrypted: Boolean(a.password),
+		};
+	});
+}
+
+function readAlbum(id: string): AlbumPayload {
+	const album = readGalleryList().find((a) => a.id === id);
+	if (!album) throw new Error(`相册不存在：${id}`);
+	const photos = scanLocalAlbumPhotos(album.id);
+	const remoteUrls = readRemoteAlbumUrlsRaw(album.id);
+	const remoteList = parseRemoteUrls(remoteUrls);
+	return {
+		id: album.id,
+		originalId: album.id,
+		name: album.name,
+		description: album.description || "",
+		date: album.date || "",
+		location: album.location || "",
+		tags: Array.isArray(album.tags) ? album.tags : [],
+		cover: album.cover || "",
+		password: album.password || "",
+		passwordHint: album.passwordHint || "",
+		remoteUrls,
+		photos,
+		effectiveCover: resolveAlbumCover(album, photos, remoteList),
+	};
+}
+
+function saveAlbum(payload: AlbumPayload): { id: string; photoCount: number } {
+	const name = (payload.name || "").trim();
+	if (!name) throw new Error("相册名称不能为空");
+	const id = (payload.id || toSlug(name)).trim().toLowerCase();
+	if (!id || !ALBUM_ID_RE.test(id) || id.length > MAX_SLUG_LENGTH) {
+		throw new Error(
+			"相册 ID 只能包含小写字母、数字和连字符（不能以连字符开头）",
+		);
+	}
+	const date = (payload.date || "").trim();
+	if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+		throw new Error("日期格式必须是 YYYY-MM-DD");
+	}
+	const dir = path.join(GALLERY_DIR, id);
+	if (!insideDir(GALLERY_DIR, dir)) throw new Error("非法的相册 ID");
+
+	const list = readGalleryList();
+	const originalId = (payload.originalId || "").trim();
+	const isRename = originalId !== "" && originalId !== id;
+	const existingIdx = originalId
+		? list.findIndex((a) => a.id === originalId)
+		: -1;
+
+	if (originalId && existingIdx < 0) {
+		throw new Error(`原相册不存在：${originalId}`);
+	}
+	if ((originalId === "" || isRename) && list.some((a) => a.id === id)) {
+		throw new Error(`已存在同名相册 ID：${id}`);
+	}
+
+	let cover = (payload.cover || "").trim();
+	if (isRename) {
+		const oldDir = path.join(GALLERY_DIR, originalId);
+		if (!insideDir(GALLERY_DIR, oldDir)) throw new Error("非法的原相册 ID");
+		if (fs.existsSync(dir)) {
+			throw new Error(`目标图片目录 public/gallery/${id}/ 已存在`);
+		}
+		if (fs.existsSync(oldDir)) {
+			fs.renameSync(oldDir, dir);
+		}
+		const oldPrefix = `/gallery/${originalId}/`;
+		if (cover.startsWith(oldPrefix)) {
+			cover = `/gallery/${id}/${cover.slice(oldPrefix.length)}`;
+		}
+	}
+
+	fs.mkdirSync(dir, { recursive: true });
+
+	const remoteRaw = (payload.remoteUrls || "")
+		.split("\n")
+		.map((l) => l.trimEnd())
+		.join("\n")
+		.trim();
+	const urlsFile = path.join(dir, "urls.txt");
+	if (remoteRaw) {
+		fs.writeFileSync(urlsFile, `${remoteRaw}\n`, "utf8");
+	} else if (fs.existsSync(urlsFile)) {
+		fs.rmSync(urlsFile);
+	}
+
+	const tags = Array.isArray(payload.tags)
+		? payload.tags.map((t) => String(t).trim()).filter(Boolean)
+		: [];
+	const record: GalleryAlbum = {
+		id,
+		name,
+		...((payload.description || "").trim()
+			? { description: payload.description.trim() }
+			: {}),
+		...(date ? { date } : {}),
+		...((payload.location || "").trim()
+			? { location: payload.location.trim() }
+			: {}),
+		...(tags.length > 0 ? { tags } : {}),
+		...(cover ? { cover } : {}),
+		...(payload.password ? { password: payload.password } : {}),
+		...(payload.password && (payload.passwordHint || "").trim()
+			? { passwordHint: payload.passwordHint.trim() }
+			: {}),
+	};
+
+	if (existingIdx >= 0) {
+		list[existingIdx] = record;
+	} else {
+		// 新建相册放在最前面，首页相册列表优先展示最新相册
+		list.unshift(record);
+	}
+	fs.writeFileSync(GALLERY_JSON, serializeGallery(list));
+
+	const local = scanLocalAlbumPhotos(id);
+	const remote = parseRemoteUrls(remoteRaw);
+	return { id, photoCount: local.length + remote.length };
+}
+
+function reorderAlbums(ids: string[]): { count: number } {
+	if (!Array.isArray(ids)) throw new Error("排序参数必须是数组");
+	const list = readGalleryList();
+	const byId = new Map(list.map((a) => [a.id, a]));
+	const next: GalleryAlbum[] = [];
+	for (const id of ids) {
+		const item = byId.get(id);
+		if (item) {
+			next.push(item);
+			byId.delete(id);
+		}
+	}
+	// 兜底保留未出现在 ids 中的条目，防止意外丢数据
+	for (const rest of byId.values()) next.push(rest);
+	fs.writeFileSync(GALLERY_JSON, serializeGallery(next));
+	return { count: next.length };
+}
+
+function deleteAlbum(id: string): { removed: number } {
+	const list = readGalleryList();
+	const next = list.filter((a) => a.id !== id);
+	if (next.length === list.length) throw new Error(`相册不存在：${id}`);
+	fs.writeFileSync(GALLERY_JSON, serializeGallery(next));
+	return { removed: 1 };
+}
+
+function deleteAlbumPhoto(id: string, file: string): { removed: number } {
+	const albumDir = path.join(GALLERY_DIR, id);
+	if (!insideDir(GALLERY_DIR, albumDir)) throw new Error("非法的相册 ID");
+	const base = path.basename(file);
+	const target = path.join(albumDir, base);
+	if (!insideDir(albumDir, target) || !fs.existsSync(target)) {
+		throw new Error(`照片不存在：${base}`);
+	}
+	if (!GALLERY_IMAGE_EXT.test(base)) {
+		throw new Error("只能删除相册图片文件");
+	}
+	fs.rmSync(target);
+
+	// 如果刚删掉的是手动指定的封面图，顺便清掉悬空路径
+	const list = readGalleryList();
+	const album = list.find((a) => a.id === id);
+	const rawUrl = `/gallery/${id}/${base}`;
+	const encUrl = `/gallery/${id}/${encodeURIComponent(base)}`;
+	if (album && (album.cover === rawUrl || album.cover === encUrl)) {
+		delete album.cover;
+		fs.writeFileSync(GALLERY_JSON, serializeGallery(list));
+	}
+	return { removed: 1 };
+}
+
 /* ---------------------------------- 图片 ---------------------------------- */
 
 type UploadPayload = {
 	kind: string;
 	slug: string;
 	dir?: string;
+	album?: string;
 	filename: string;
 	data: string;
 };
 
 type UploadResult = {
 	markdown: string;
+	file?: string;
 	rawBytes: number;
 	outBytes: number;
 	converted: boolean;
@@ -676,7 +1005,39 @@ async function encodeUpload(
 async function uploadImage(payload: UploadPayload): Promise<UploadResult> {
 	const raw = Buffer.from(payload.data.split(",").pop() || "", "base64");
 	if (raw.length === 0) throw new Error("图片内容为空");
-	const enc = await encodeUpload(raw, safeFileName(payload.filename));
+	const safeName = safeFileName(payload.filename);
+
+	if (payload.kind === "gallery") {
+		const albumId = (payload.album || "").trim().toLowerCase();
+		if (!albumId || !ALBUM_ID_RE.test(albumId)) {
+			throw new Error("请先选择或保存相册后再上传照片");
+		}
+		if (!readGalleryList().some((a) => a.id === albumId)) {
+			throw new Error(`相册不存在：${albumId}，请先保存相册`);
+		}
+		const dir = path.join(GALLERY_DIR, albumId);
+		if (!insideDir(GALLERY_DIR, dir)) throw new Error("非法的相册目录");
+		if (path.extname(safeName).toLowerCase() === ".svg") {
+			throw new Error("相册仅支持 JPG / PNG / WebP / AVIF / GIF 图片");
+		}
+		const enc = await encodeUpload(raw, safeName);
+		if (!GALLERY_IMAGE_EXT.test(enc.name)) {
+			throw new Error("相册仅支持 JPG / PNG / WebP / AVIF / GIF 图片");
+		}
+		fs.mkdirSync(dir, { recursive: true });
+		const target = uniquePath(dir, enc.name);
+		fs.writeFileSync(target, enc.bytes);
+		const file = path.basename(target);
+		return {
+			markdown: `/gallery/${albumId}/${file}`,
+			file,
+			rawBytes: raw.length,
+			outBytes: enc.bytes.length,
+			converted: enc.converted,
+		};
+	}
+
+	const enc = await encodeUpload(raw, safeName);
 
 	if (payload.kind === "post") {
 		// dir 由前端决定：新文章跟着 slug 走，老文章沿用正文里已经在用的那个
@@ -752,8 +1113,10 @@ const CONTENT_PATHS = [
 	"src/content",
 	"src/config/friends.json",
 	"src/config/ads.json",
+	"src/config/gallery.json",
 	"public/dynamic-images",
 	"public/slot-images",
+	"public/gallery",
 ];
 
 // git add 的 pathspec 只要有一个匹配不上，整条命令就 fatal 退出，一个文件都不
@@ -931,12 +1294,16 @@ async function route(url: URL, req: IncomingMessage): Promise<unknown> {
 				dynamics: listDynamics(),
 				friends: readFriends(),
 				ads: readAds(),
+				gallery: listAlbums(),
 				git: gitStatus(),
 			};
 		}
 		if (p === "/api/post") return readPost(url.searchParams.get("slug") || "");
 		if (p === "/api/dynamic") {
 			return readDynamic(url.searchParams.get("file") || "");
+		}
+		if (p === "/api/gallery") {
+			return readAlbum(url.searchParams.get("id") || "");
 		}
 		if (p === "/api/git") return gitStatus();
 		if (p === "/api/slug") {
@@ -960,11 +1327,79 @@ async function route(url: URL, req: IncomingMessage): Promise<unknown> {
 	if (p === "/api/ads/save") {
 		return saveAds(body.ads as AdSlot[]);
 	}
+	if (p === "/api/gallery/save") {
+		return saveAlbum(body as unknown as AlbumPayload);
+	}
+	if (p === "/api/gallery/reorder") {
+		return reorderAlbums(body.ids as string[]);
+	}
+	if (p === "/api/gallery/delete") {
+		return deleteAlbum(String(body.id || ""));
+	}
+	if (p === "/api/gallery/photo/delete") {
+		return deleteAlbumPhoto(String(body.id || ""), String(body.file || ""));
+	}
 	if (p === "/api/upload") {
 		return uploadImage(body as unknown as UploadPayload);
 	}
 	if (p === "/api/git/publish") return gitPublish(String(body.message || ""));
 	throw new Error(`未知接口：${p}`);
+}
+
+const IMAGE_MIME: Record<string, string> = {
+	".avif": "image/avif",
+	".webp": "image/webp",
+	".png": "image/png",
+	".jpg": "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif": "image/gif",
+	".svg": "image/svg+xml",
+};
+
+function tryServePublicImage(pathname: string, res: ServerResponse): boolean {
+	let baseDir: string | null = null;
+	let rel = "";
+	if (pathname.startsWith("/slot-images/")) {
+		baseDir = AD_IMAGES_DIR;
+		rel = pathname.slice("/slot-images/".length);
+	} else if (pathname.startsWith("/dynamic-images/")) {
+		baseDir = DYNAMIC_IMAGES_DIR;
+		rel = pathname.slice("/dynamic-images/".length);
+	} else if (pathname.startsWith("/gallery/")) {
+		baseDir = GALLERY_DIR;
+		rel = pathname.slice("/gallery/".length);
+	} else {
+		return false;
+	}
+	let decoded: string;
+	try {
+		decoded = decodeURIComponent(rel);
+	} catch {
+		sendJson(res, 400, { ok: false, error: "Invalid path" });
+		return true;
+	}
+	const target = path.resolve(baseDir, decoded);
+	if (!insideDir(baseDir, target) || !fs.existsSync(target)) {
+		sendJson(res, 404, { ok: false, error: "Not found" });
+		return true;
+	}
+	const stat = fs.statSync(target);
+	if (!stat.isFile()) {
+		sendJson(res, 404, { ok: false, error: "Not found" });
+		return true;
+	}
+	const ext = path.extname(target).toLowerCase();
+	if (!IMAGE_MIME[ext]) {
+		sendJson(res, 404, { ok: false, error: "Not found" });
+		return true;
+	}
+	res.writeHead(200, {
+		"Content-Type": IMAGE_MIME[ext],
+		"Cache-Control": "no-store",
+		"X-Content-Type-Options": "nosniff",
+	});
+	res.end(fs.readFileSync(target));
+	return true;
 }
 
 const server = http.createServer((req, res) => {
@@ -988,6 +1423,10 @@ const server = http.createServer((req, res) => {
 			"Cache-Control": "no-store",
 		});
 		res.end(fs.readFileSync(UI_JS, "utf8"));
+		return;
+	}
+
+	if (req.method === "GET" && tryServePublicImage(url.pathname, res)) {
 		return;
 	}
 

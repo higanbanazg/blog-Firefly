@@ -16,12 +16,14 @@ let state = {
 	dynamics: [],
 	friends: [],
 	ads: [],
+	gallery: [],
 	git: null,
 	site: "",
 	today: "",
 };
 let curPost = null; // 当前编辑的文章，null = 未选择
 let curDyn = null;
+let curAlbum = null;
 // 广告位「上次保存」的快照，reload() 从服务端数据拍下，预览按钮靠它判断有没有
 // 没保存的改动。不能拿 state.ads 比：增删、排序、上传图片都会把页面上的编辑
 // （包括还没保存的）写回 state.ads，它只是重新渲染用的工作副本。
@@ -65,6 +67,7 @@ async function reload() {
 	renderGit();
 	renderPostList();
 	renderDynList();
+	renderAlbumList();
 	renderFriends();
 	renderAds();
 	const cats = [...new Set(state.posts.map((p) => p.category).filter(Boolean))];
@@ -476,6 +479,450 @@ function wireEditor(dropId, areaId, kind, inputId, btnId) {
 wireEditor("postDrop", "body", "post", "postImgInput", "btnPickPostImg");
 wireEditor("dynDrop", "d-body", "dynamic", "dynImgInput", "btnPickDynImg");
 
+/* -------------------------------- 相册 -------------------------------- */
+
+function formatBytes(n) {
+	if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+	return `${Math.max(1, Math.round(n / 1024))} KB`;
+}
+
+function renderAlbumList() {
+	const albums = state.gallery || [];
+	$("albumCount").textContent = albums.length ? `${albums.length} 个` : "";
+	const rows = albums.map((a) => {
+		const on = curAlbum && curAlbum.originalId === a.id ? " on" : "";
+		const thumb = a.effectiveCover
+			? `<img class="album-thumb" src="${esc(a.effectiveCover)}" alt="" />`
+			: '<div class="album-thumb empty">🖼</div>';
+		return `<button type="button" class="item${on}" data-id="${esc(a.id)}">
+			<div class="album-item">
+				${thumb}
+				<div class="album-info">
+					<div class="item-title">${esc(a.name || a.id)}</div>
+					<div class="item-meta">
+						<span class="mono">${esc(a.id)}</span>
+						<span>${a.photoCount} 张</span>
+						${a.date ? `<span>${esc(a.date)}</span>` : ""}
+						${a.encrypted ? '<span class="badge draft">加密</span>' : ""}
+					</div>
+				</div>
+			</div>
+		</button>`;
+	});
+	$("albumList").innerHTML =
+		rows.join("") ||
+		'<div class="panel-body hint">还没有相册，点右上角「新建」</div>';
+	for (const img of $("albumList").querySelectorAll(".album-thumb")) {
+		if (img.tagName === "IMG") {
+			img.addEventListener("error", () => {
+				img.style.visibility = "hidden";
+			});
+		}
+	}
+}
+
+function blankAlbum() {
+	return {
+		id: "",
+		originalId: "",
+		name: "",
+		description: "",
+		date: state.today,
+		location: "",
+		tags: [],
+		cover: "",
+		password: "",
+		passwordHint: "",
+		remoteUrls: "",
+		photos: [],
+		effectiveCover: "",
+	};
+}
+
+function renderGalleryPhotos() {
+	const box = $("galleryPhotos");
+	if (!curAlbum?.originalId) {
+		$("photoCount").textContent = "";
+		box.innerHTML =
+			'<p class="hint">新建相册填写名称后，点「保存相册」（或直接拖入照片自动创建）即可管理照片。</p>';
+		return;
+	}
+	const photos = curAlbum.photos || [];
+	const manualCover = $("g-cover").value.trim();
+	const effectiveCover = manualCover || curAlbum.effectiveCover || "";
+	$("photoCount").textContent = `${photos.length} 张本地照片`;
+	if (!photos.length) {
+		box.innerHTML =
+			'<p class="hint">这个相册还没有本地照片，拖入或点「批量上传照片」添加。</p>';
+		return;
+	}
+	box.innerHTML = `<div class="photo-grid">${photos
+		.map((p) => {
+			const isManual = manualCover !== "" && manualCover === p.url;
+			const isAuto = !manualCover && effectiveCover === p.url;
+			const isCover = isManual || isAuto;
+			const badge = isManual
+				? '<span class="photo-badge">当前封面</span>'
+				: isAuto
+					? '<span class="photo-badge auto">默认封面</span>'
+					: "";
+			return `<div class="photo-card${isCover ? " is-cover" : ""}" data-file="${esc(p.name)}" data-url="${esc(p.url)}">
+				<a class="photo-wrap" href="${esc(p.url)}" target="_blank" rel="noopener" title="点击查看原图">
+					<img src="${esc(p.url)}" alt="${esc(p.name)}" loading="lazy" />
+					${badge}
+				</a>
+				<div class="photo-meta">
+					<div class="photo-name mono" title="${esc(p.name)}">${esc(p.name)}</div>
+					<div class="photo-foot">
+						<span class="hint">${formatBytes(p.bytes)}</span>
+					</div>
+				</div>
+				<div class="photo-actions">
+					<button type="button" class="btn" data-act="cover"${isManual ? " disabled" : ""}>${isManual ? "已设封面" : "设为封面"}</button>
+					<button type="button" class="btn danger" data-act="del">删除</button>
+				</div>
+			</div>`;
+		})
+		.join("")}</div>`;
+}
+
+function fillAlbum(a) {
+	curAlbum = a;
+	$("albumHead").textContent = a.originalId ? `编辑：${a.name}` : "新建相册";
+	$("g-name").value = a.name;
+	$("g-id").value = a.id;
+	$("g-date").value = a.date;
+	$("g-location").value = a.location;
+	$("g-tags").value = (a.tags || []).join(", ");
+	$("g-description").value = a.description;
+	$("g-cover").value = a.cover;
+	$("g-password").value = a.password;
+	$("g-passwordHint").value = a.passwordHint;
+	$("g-remoteUrls").value = a.remoteUrls || "";
+	delete $("g-id").dataset.touched;
+	$("btnPreviewAlbum").href = a.id
+		? `http://localhost:4321/gallery/${a.id}/`
+		: "http://localhost:4321/gallery/";
+	renderAlbumList();
+	renderGalleryPhotos();
+}
+
+function collectAlbum() {
+	return {
+		id: $("g-id").value.trim(),
+		originalId: curAlbum ? curAlbum.originalId : "",
+		name: $("g-name").value.trim(),
+		date: $("g-date").value,
+		location: $("g-location").value.trim(),
+		tags: $("g-tags")
+			.value.split(",")
+			.map((t) => t.trim())
+			.filter(Boolean),
+		description: $("g-description").value.trim(),
+		cover: $("g-cover").value.trim(),
+		password: $("g-password").value,
+		passwordHint: $("g-passwordHint").value.trim(),
+		remoteUrls: $("g-remoteUrls").value,
+	};
+}
+
+async function openAlbum(id) {
+	try {
+		fillAlbum(await api(`/api/gallery?id=${encodeURIComponent(id)}`));
+	} catch (err) {
+		toast(err.message, "err");
+	}
+}
+
+async function saveCurrentAlbum(okMsg) {
+	if (!curAlbum) {
+		toast("先选一个相册或点新建", "err");
+		return null;
+	}
+	const r = await post("/api/gallery/save", collectAlbum());
+	delete $("g-id").dataset.touched;
+	await reload();
+	await openAlbum(r.id);
+	toast(okMsg || `已保存相册 ${r.id}（${r.photoCount} 张照片）`, "ok");
+	return r;
+}
+
+$("albumList").addEventListener("click", (e) => {
+	const btn = e.target.closest(".item");
+	if (btn) openAlbum(btn.dataset.id);
+});
+
+$("btnNewAlbum").onclick = () => {
+	fillAlbum(blankAlbum());
+	$("g-name").focus();
+};
+
+let albumSlugTimer = null;
+$("g-name").addEventListener("input", () => {
+	if (!curAlbum || curAlbum.originalId || $("g-id").dataset.touched) return;
+	clearTimeout(albumSlugTimer);
+	albumSlugTimer = setTimeout(async () => {
+		const name = $("g-name").value.trim();
+		if (!name) return;
+		try {
+			const r = await api(`/api/slug?title=${encodeURIComponent(name)}`);
+			if (!$("g-id").dataset.touched) $("g-id").value = r.slug;
+		} catch {
+			/* 自动生成 ID 失败就让用户自己填 */
+		}
+	}, 300);
+});
+
+$("g-id").addEventListener("input", () => {
+	$("g-id").dataset.touched = "1";
+});
+
+$("g-cover").addEventListener("input", () => {
+	if (curAlbum?.originalId) renderGalleryPhotos();
+});
+
+$("btnSaveAlbum").onclick = async () => {
+	try {
+		await saveCurrentAlbum();
+	} catch (err) {
+		toast(err.message, "err");
+	}
+};
+
+async function moveAlbum(delta) {
+	if (!curAlbum?.originalId) {
+		toast("先选一个已保存的相册", "err");
+		return;
+	}
+	const ids = (state.gallery || []).map((a) => a.id);
+	const i = ids.indexOf(curAlbum.originalId);
+	const j = i + delta;
+	if (i < 0 || j < 0 || j >= ids.length) return;
+	[ids[i], ids[j]] = [ids[j], ids[i]];
+	try {
+		await post("/api/gallery/reorder", { ids });
+		await reload();
+		toast("已调整相册顺序", "ok");
+	} catch (err) {
+		toast(err.message, "err");
+	}
+}
+
+$("btnAlbumUp").onclick = () => moveAlbum(-1);
+$("btnAlbumDown").onclick = () => moveAlbum(1);
+
+$("btnDelAlbum").onclick = async () => {
+	if (!curAlbum?.originalId) {
+		toast("这个相册还没保存过", "err");
+		return;
+	}
+	if (
+		!confirm(
+			`确定删除相册「${curAlbum.name || curAlbum.originalId}」？\n图片目录 public/gallery/${curAlbum.originalId}/ 不会被删除。`,
+		)
+	) {
+		return;
+	}
+	try {
+		await post("/api/gallery/delete", { id: curAlbum.originalId });
+		curAlbum = null;
+		$("albumHead").textContent = "未选择";
+		$("g-name").value = "";
+		$("g-id").value = "";
+		$("g-date").value = "";
+		$("g-location").value = "";
+		$("g-tags").value = "";
+		$("g-description").value = "";
+		$("g-cover").value = "";
+		$("g-password").value = "";
+		$("g-passwordHint").value = "";
+		$("g-remoteUrls").value = "";
+		$("btnPreviewAlbum").href = "http://localhost:4321/gallery/";
+		await reload();
+		renderGalleryPhotos();
+		toast("已删除相册配置", "ok");
+	} catch (err) {
+		toast(err.message, "err");
+	}
+};
+
+let galleryUploading = false;
+
+async function uploadGalleryFiles(fileList) {
+	if (galleryUploading) {
+		toast("当前正在上传中，请稍候", "err");
+		return;
+	}
+	const files = [...fileList].filter(
+		(f) =>
+			f.type.startsWith("image/") ||
+			/\.(jpe?g|png|webp|avif|gif)$/i.test(f.name),
+	);
+	if (!files.length) {
+		toast("没有可上传的图片文件", "err");
+		return;
+	}
+	if (!curAlbum) {
+		toast("请先在左侧选一个相册，或点「新建」创建相册", "err");
+		return;
+	}
+	// 新建尚未保存的相册：如果已经填了名称就顺手先创建，省一步点击
+	if (!curAlbum.originalId) {
+		if (!$("g-name").value.trim()) {
+			toast("请先填写相册名称并保存，再上传照片", "err");
+			$("g-name").focus();
+			return;
+		}
+		try {
+			await saveCurrentAlbum("已创建相册，开始上传照片");
+		} catch (err) {
+			toast(err.message, "err");
+			return;
+		}
+	} else if ($("g-id").value.trim() !== curAlbum.originalId) {
+		toast("相册 ID 有未保存的修改，请先点「保存相册」再上传照片", "err");
+		return;
+	}
+
+	const albumId = curAlbum.originalId;
+	const statusEl = $("galleryUploadStatus");
+	galleryUploading = true;
+	$("btnPickGalleryImg").disabled = true;
+	statusEl.classList.remove("hidden");
+
+	let okCount = 0;
+	let totalRaw = 0;
+	let totalOut = 0;
+	const errors = [];
+
+	try {
+		for (let i = 0; i < files.length; i++) {
+			const file = files[i];
+			statusEl.textContent = `正在上传 ${i + 1} / ${files.length}：${file.name}…`;
+			try {
+				const data = await readDataUrl(file);
+				const r = await post("/api/upload", {
+					kind: "gallery",
+					slug: "",
+					album: albumId,
+					filename: file.name,
+					data,
+				});
+				okCount += 1;
+				totalRaw += r.rawBytes;
+				totalOut += r.outBytes;
+			} catch (err) {
+				errors.push(`${file.name}：${err.message}`);
+			}
+		}
+
+		// 只刷新照片列表与侧边状态，不覆盖表单里还没保存的文字编辑
+		const [freshState, freshAlbum] = await Promise.all([
+			api("/api/state"),
+			api(`/api/gallery?id=${encodeURIComponent(albumId)}`),
+		]);
+		state = freshState;
+		savedAdsKey = normAds(state.ads);
+		curAlbum.photos = freshAlbum.photos;
+		curAlbum.effectiveCover = freshAlbum.effectiveCover;
+		renderGit();
+		renderAlbumList();
+		renderGalleryPhotos();
+
+		if (okCount > 0) {
+			const cut =
+				totalRaw > 0 ? Math.round((1 - totalOut / totalRaw) * 100) : 0;
+			const note =
+				cut > 0
+					? `（${formatBytes(totalRaw)} → ${formatBytes(totalOut)}，省 ${cut}%）`
+					: `（${formatBytes(totalOut)}）`;
+			toast(`已上传 ${okCount} 张照片 ${note}`, "ok");
+		}
+		if (errors.length > 0) {
+			toast(`以下 ${errors.length} 张上传失败：\n${errors.join("\n")}`, "err");
+		}
+	} finally {
+		galleryUploading = false;
+		$("btnPickGalleryImg").disabled = false;
+		statusEl.textContent = "";
+		statusEl.classList.add("hidden");
+	}
+}
+
+const galleryDrop = $("galleryDrop");
+galleryDrop.addEventListener("click", () => $("galleryImgInput").click());
+galleryDrop.addEventListener("dragover", (e) => {
+	e.preventDefault();
+	galleryDrop.classList.add("over");
+});
+galleryDrop.addEventListener("dragleave", () =>
+	galleryDrop.classList.remove("over"),
+);
+galleryDrop.addEventListener("drop", (e) => {
+	e.preventDefault();
+	galleryDrop.classList.remove("over");
+	uploadGalleryFiles(e.dataTransfer.files);
+});
+
+$("btnPickGalleryImg").onclick = () => $("galleryImgInput").click();
+$("galleryImgInput").onchange = (e) => {
+	uploadGalleryFiles(e.target.files);
+	e.target.value = "";
+};
+
+document.addEventListener("paste", (e) => {
+	if ($("tab-gallery").classList.contains("hidden")) return;
+	const files = [...(e.clipboardData?.files || [])].filter((f) =>
+		f.type.startsWith("image/"),
+	);
+	if (!files.length) return;
+	e.preventDefault();
+	uploadGalleryFiles(files);
+});
+
+$("galleryPhotos").addEventListener("click", async (e) => {
+	const btn = e.target.closest("[data-act]");
+	if (!btn || !curAlbum?.originalId) return;
+	const card = btn.closest(".photo-card");
+	const file = card.dataset.file;
+	const photoUrl = card.dataset.url;
+	const act = btn.dataset.act;
+	if (act === "cover") {
+		$("g-cover").value = photoUrl;
+		try {
+			await saveCurrentAlbum(`已将 ${file} 设为封面`);
+		} catch (err) {
+			toast(err.message, "err");
+		}
+		return;
+	}
+	if (act === "del") {
+		if (!confirm(`确定永久删除照片 ${file} ？`)) return;
+		try {
+			const albumId = curAlbum.originalId;
+			await post("/api/gallery/photo/delete", { id: albumId, file });
+			const [freshState, freshAlbum] = await Promise.all([
+				api("/api/state"),
+				api(`/api/gallery?id=${encodeURIComponent(albumId)}`),
+			]);
+			state = freshState;
+			savedAdsKey = normAds(state.ads);
+			curAlbum.photos = freshAlbum.photos;
+			curAlbum.effectiveCover = freshAlbum.effectiveCover;
+			// 如果后端清掉了失效的封面字段，同步更新输入框
+			if (!freshAlbum.cover && $("g-cover").value.trim() === photoUrl) {
+				$("g-cover").value = "";
+			}
+			renderGit();
+			renderAlbumList();
+			renderGalleryPhotos();
+			toast(`已删除 ${file}`, "ok");
+		} catch (err) {
+			toast(err.message, "err");
+		}
+	}
+});
+
 /* -------------------------------- 友链 -------------------------------- */
 
 function renderFriends() {
@@ -588,8 +1035,8 @@ const AD_SIDES = [
 	["mobile", "移动端底部"],
 ];
 const AD_POSITIONS = [
-	["top", "固定在栏顶"],
-	["sticky", "跟随页面滚动"],
+	["top", "栏顶（固定在顶部）"],
+	["sticky", "栏底（跟随页面滚动）"],
 ];
 
 const options = (list, cur) =>
@@ -830,7 +1277,7 @@ $("btnPublish").onclick = async () => {
 		}
 		fillPublishDialog();
 		$("errorWrap").classList.add("hidden");
-		$("commitMsg").value = "content: 更新文章 / 动态 / 友链";
+		$("commitMsg").value = "content: 更新文章 / 动态 / 相册 / 友链";
 		$("publishDlg").showModal();
 	} catch (err) {
 		toast(err.message, "err");
@@ -872,8 +1319,15 @@ for (const tab of document.querySelectorAll(".tab")) {
 		for (const t of document.querySelectorAll(".tab")) {
 			t.classList.toggle("on", t === tab);
 		}
-		for (const name of ["posts", "dynamics", "friends", "ads"]) {
+		for (const name of ["posts", "dynamics", "gallery", "friends", "ads"]) {
 			$(`tab-${name}`).classList.toggle("hidden", name !== tab.dataset.tab);
+		}
+		if (
+			tab.dataset.tab === "gallery" &&
+			!curAlbum &&
+			(state.gallery || []).length > 0
+		) {
+			openAlbum(state.gallery[0].id);
 		}
 	};
 }
@@ -889,6 +1343,8 @@ document.addEventListener("keydown", (e) => {
 	if (!$("tab-posts").classList.contains("hidden")) $("btnSavePost").click();
 	else if (!$("tab-dynamics").classList.contains("hidden"))
 		$("btnSaveDyn").click();
+	else if (!$("tab-gallery").classList.contains("hidden"))
+		$("btnSaveAlbum").click();
 	else if (!$("tab-friends").classList.contains("hidden"))
 		$("btnSaveFriends").click();
 	else $("btnSaveAds").click();

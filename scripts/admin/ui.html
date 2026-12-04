@@ -152,6 +152,52 @@ main { display: grid; grid-template-columns: 300px 1fr; gap: 14px; padding: 14px
 .ad-head img { width: 56px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--bg); }
 .ad-badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .ad-badge.on { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); }
+.album-item { display: flex; align-items: center; gap: 10px; }
+.album-thumb {
+	width: 48px; height: 36px; border-radius: 6px; object-fit: cover;
+	background: var(--bg); border: 1px solid var(--line); flex-shrink: 0;
+}
+.album-thumb.empty {
+	display: flex; align-items: center; justify-content: center;
+	color: var(--muted); font-size: 16px;
+}
+.album-info { min-width: 0; flex: 1; }
+.gallery-section { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.gallery-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.gallery-drop {
+	display: block; width: 100%;
+	border: 2px dashed var(--line); border-radius: var(--radius);
+	padding: 18px 14px; text-align: center; color: var(--muted);
+	background: var(--bg); cursor: pointer; margin-bottom: 12px;
+	transition: border-color .15s, background .15s;
+}
+.gallery-drop:hover, .gallery-drop.over {
+	border-color: var(--primary); background: var(--primary-soft); color: var(--text);
+}
+.gallery-drop > span { display: block; }
+.gallery-status { font-size: 12px; color: var(--primary); margin-top: 6px; }
+.photo-grid {
+	display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+	gap: 10px;
+}
+.photo-card {
+	border: 1px solid var(--line); border-radius: var(--radius);
+	overflow: hidden; background: var(--bg); display: flex; flex-direction: column;
+}
+.photo-card.is-cover { border-color: var(--primary); }
+.photo-wrap { position: relative; aspect-ratio: 4 / 3; background: var(--panel); overflow: hidden; }
+.photo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-badge {
+	position: absolute; top: 6px; left: 6px; font-size: 11px;
+	padding: 1px 6px; border-radius: 999px;
+	background: var(--primary); color: #fff; font-weight: 600;
+}
+.photo-badge.auto { background: rgba(0, 0, 0, .62); }
+.photo-meta { padding: 6px 8px; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+.photo-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.photo-foot { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.photo-actions { display: flex; gap: 4px; padding: 0 8px 8px; }
+.photo-actions .btn { padding: 3px 8px; font-size: 12px; flex: 1; }
 .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 pre.out {
 	background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
@@ -172,6 +218,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 	<div class="tabs">
 		<button type="button" class="tab on" data-tab="posts">文章</button>
 		<button type="button" class="tab" data-tab="dynamics">动态</button>
+		<button type="button" class="tab" data-tab="gallery">相册</button>
 		<button type="button" class="tab" data-tab="friends">友链</button>
 		<button type="button" class="tab" data-tab="ads">广告</button>
 	</div>
@@ -322,6 +369,103 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 	</section>
 </main>
 
+<!-- ============================== 相册 ============================== -->
+<main id="tab-gallery" class="hidden">
+	<section class="panel">
+		<div class="panel-head">
+			<span>相册</span>
+			<span class="hint" id="albumCount"></span>
+			<span class="spacer"></span>
+			<button type="button" class="btn" id="btnNewAlbum">新建</button>
+		</div>
+		<div class="list" id="albumList"></div>
+	</section>
+
+	<section class="panel">
+		<div class="panel-head">
+			<span id="albumHead">未选择</span>
+			<span class="spacer"></span>
+			<button type="button" class="btn" id="btnAlbumUp" title="上移相册顺序">↑</button>
+			<button type="button" class="btn" id="btnAlbumDown" title="下移相册顺序">↓</button>
+		</div>
+		<div class="panel-body">
+			<p class="hint" style="margin-top:0">
+				相册列表写入 <span class="mono">src/config/gallery.json</span>，照片存到
+				<span class="mono">public/gallery/&lt;相册 ID&gt;/</span>。<b>保存/上传只是写本地文件，要点右上角「发布上线」才会同步到线上站点。</b>
+			</p>
+			<div class="grid2">
+				<div class="field">
+					<label for="g-name">相册名称 *</label>
+					<input type="text" id="g-name" placeholder="例：京都秋日" />
+				</div>
+				<div class="field">
+					<label for="g-id">相册 ID（目录名，决定网址）*</label>
+					<input type="text" id="g-id" class="mono" placeholder="例：kyoto-autumn" />
+				</div>
+			</div>
+			<div class="grid3">
+				<div class="field">
+					<label for="g-date">拍摄日期</label>
+					<input type="date" id="g-date" />
+				</div>
+				<div class="field">
+					<label for="g-location">拍摄地点</label>
+					<input type="text" id="g-location" placeholder="例：日本 · 京都" />
+				</div>
+				<div class="field">
+					<label for="g-tags">标签（逗号分隔）</label>
+					<input type="text" id="g-tags" placeholder="例：旅行, 摄影" />
+				</div>
+			</div>
+			<div class="grid2">
+				<div class="field">
+					<label for="g-description">描述</label>
+					<input type="text" id="g-description" placeholder="一句话介绍这个相册" />
+				</div>
+				<div class="field">
+					<label for="g-cover">封面图（留空自动取 cover.* 或第一张）</label>
+					<input type="text" id="g-cover" class="mono" placeholder="/gallery/daily-life/1.avif" />
+				</div>
+			</div>
+
+			<details>
+				<summary class="hint" style="cursor:pointer;margin-bottom:8px">更多设置（访问密码 / 外链图片 urls.txt）</summary>
+				<div class="grid2">
+					<div class="field"><label for="g-password">访问密码（留空不加密）</label><input type="text" id="g-password" /></div>
+					<div class="field"><label for="g-passwordHint">密码提示</label><input type="text" id="g-passwordHint" /></div>
+				</div>
+				<div class="field">
+					<label for="g-remoteUrls">外链图片 URL（每行一个，写入该相册的 urls.txt，# 开头为注释）</label>
+					<textarea id="g-remoteUrls" rows="3" class="mono" placeholder="https://example.com/photo-1.webp"></textarea>
+				</div>
+			</details>
+
+			<div class="actions">
+				<button type="button" class="btn primary" id="btnSaveAlbum">保存相册</button>
+				<a class="btn" id="btnPreviewAlbum" href="http://localhost:4321/gallery/" target="_blank" rel="noopener">预览相册</a>
+				<span class="spacer"></span>
+				<button type="button" class="btn danger" id="btnDelAlbum">删除相册</button>
+			</div>
+
+			<div class="gallery-section">
+				<div class="gallery-head">
+					<strong>相册照片</strong>
+					<span class="hint" id="photoCount"></span>
+					<span class="spacer"></span>
+					<button type="button" class="btn primary" id="btnPickGalleryImg">批量上传照片</button>
+					<input type="file" id="galleryImgInput" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" multiple class="hidden" />
+				</div>
+				<button type="button" class="gallery-drop" id="galleryDrop">
+					<span>拖入多张照片到此处、直接粘贴图片，或点击选择文件上传</span>
+					<span class="hint">自动转 AVIF 并校正手机拍摄方向（宽上限 1600px）；GIF / AVIF 原样保留，支持批量上传</span>
+					<span class="gallery-status hidden" id="galleryUploadStatus"></span>
+				</button>
+				<div id="galleryPhotos"></div>
+			</div>
+		</div>
+	</section>
+</main>
+
 <!-- ============================== 友链 ============================== -->
 <main id="tab-friends" class="hidden" style="grid-template-columns:1fr">
 	<section class="panel">
@@ -359,7 +503,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 				「预览」开的是本地 <span class="mono">localhost:4321</span>，反映最后一次<b>保存</b>的结果；未勾「上线」的广告位不会出现在页面上。
 			</p>
 			<p class="hint">
-				数组顺序就是渲染顺序，广告排在该栏所有组件之前。同一栏放两条以上会把资料卡、分类这些挤到很下面，右侧栏尤其明显。
+				同位置按数组顺序渲染：选「栏顶」排在该栏最前面（左侧栏在资料卡上方），选「栏底」排在该栏最后面并跟随滚动（左侧栏在分类/标签下方，即左下角）。同一栏放多条会把其它组件往下挤。
 				图片建议 16:9 前后、宽度 640px 以内；GIF / 动图不会被转码，原样上传。
 			</p>
 			<input type="file" id="adImgInput" accept="image/*" class="hidden" />
@@ -373,8 +517,9 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 	<div class="panel-body">
 		<p class="hint" style="margin-top:0">
 			将提交 <span class="mono">src/content</span>、<span class="mono">src/config/friends.json</span>、
-			<span class="mono">src/config/ads.json</span>、<span class="mono">public/dynamic-images</span>、
-			<span class="mono">public/slot-images</span> 的改动并推送，Cloudflare 随后自动部署。
+			<span class="mono">src/config/ads.json</span>、<span class="mono">src/config/gallery.json</span>、
+			<span class="mono">public/dynamic-images</span>、<span class="mono">public/slot-images</span>、
+			<span class="mono">public/gallery</span> 的改动并推送，Cloudflare 随后自动部署。
 		</p>
 		<div class="field" id="commitWrap">
 			<label for="commitMsg">提交信息</label>

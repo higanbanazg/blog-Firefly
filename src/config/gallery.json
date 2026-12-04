@@ -1,0 +1,15 @@
+[
+	{
+		"id": "ri-chang-sheng-huo",
+		"name": "日常生活",
+		"description": "夕阳",
+		"date": "2026-12-04"
+	},
+	{
+		"id": "daily-life",
+		"name": "日常生活",
+		"description": "随手拍的花，和家里的猫。",
+		"date": "2026-08-20",
+		"tags": ["日常", "生活"]
+	}
+]
