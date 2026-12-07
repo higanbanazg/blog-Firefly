@@ -1,5 +1,5 @@
 ---
-title: 3x-ui面板中转搭载纯净静态住宅IP：完美解决ChatGPT、Claude、TikTok跨境电商风控难题，支持挂载多国住宅IP
+title: "VPS+3X-UI中转纯净静态住宅IP教程：ChatGPT/TikTok防风控"
 published: 2026-09-02
 updated: 2026-12-07
 description: "手把手演示如何通过 VPS 与 3X-UI 面板路由规则中转挂载纯净静态住宅 IP（Static Residential IP），支持单台 VPS 挂载多国住宅 IP，搭配 v2rayN 与浏览器 WebRTC 防泄漏设置，解决 ChatGPT、Claude 与 TikTok 跨境电商风控问题。"
