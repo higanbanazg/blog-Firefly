@@ -1314,26 +1314,58 @@ $("btnDoPublish").onclick = async () => {
 
 /* -------------------------------- 切页 -------------------------------- */
 
-for (const tab of document.querySelectorAll(".tab")) {
-	tab.onclick = () => {
-		for (const t of document.querySelectorAll(".tab")) {
-			t.classList.toggle("on", t === tab);
-		}
-		for (const name of ["posts", "dynamics", "gallery", "friends", "ads"]) {
-			$(`tab-${name}`).classList.toggle("hidden", name !== tab.dataset.tab);
-		}
-		if (
-			tab.dataset.tab === "gallery" &&
-			!curAlbum &&
-			(state.gallery || []).length > 0
-		) {
-			openAlbum(state.gallery[0].id);
-		}
-	};
+function switchTab(targetName) {
+	for (const t of document.querySelectorAll(".tab")) {
+		t.classList.toggle("on", t.dataset.tab === targetName);
+	}
+	for (const name of [
+		"posts",
+		"dynamics",
+		"gallery",
+		"friends",
+		"ads",
+		"analytics",
+	]) {
+		$(`tab-${name}`).classList.toggle("hidden", name !== targetName);
+	}
+	if (
+		targetName === "gallery" &&
+		!curAlbum &&
+		(state.gallery || []).length > 0
+	) {
+		openAlbum(state.gallery[0].id);
+	}
+	if (targetName === "analytics" && window.ADMIN_ANALYTICS?.onEnter) {
+		window.ADMIN_ANALYTICS.onEnter();
+	}
 }
 
+for (const tab of document.querySelectorAll(".tab")) {
+	tab.onclick = () => switchTab(tab.dataset.tab);
+}
+
+window.ADMIN_HELPERS = {
+	api,
+	post,
+	toast,
+	esc,
+	switchTab,
+	openPostInEditor: async (slug) => {
+		switchTab("posts");
+		await openPost(slug);
+	},
+};
+
 $("btnReload").onclick = () => {
-	reload().then(() => toast("已刷新", "ok"));
+	reload().then(() => {
+		if (
+			!$("tab-analytics").classList.contains("hidden") &&
+			window.ADMIN_ANALYTICS?.refresh
+		) {
+			window.ADMIN_ANALYTICS.refresh();
+		}
+		toast("已刷新", "ok");
+	});
 };
 
 // Ctrl/Cmd+S 保存当前页签的内容
@@ -1347,7 +1379,7 @@ document.addEventListener("keydown", (e) => {
 		$("btnSaveAlbum").click();
 	else if (!$("tab-friends").classList.contains("hidden"))
 		$("btnSaveFriends").click();
-	else $("btnSaveAds").click();
+	else if (!$("tab-ads").classList.contains("hidden")) $("btnSaveAds").click();
 });
 
 reload().catch((err) => toast(`加载失败：${err.message}`, "err"));

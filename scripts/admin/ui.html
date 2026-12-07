@@ -209,6 +209,124 @@ dialog {
 	background: var(--panel); color: var(--text); padding: 0; max-width: 620px; width: 92vw;
 }
 dialog::backdrop { background: rgba(0,0,0,.45); }
+
+/* ============================== 数据 / GEO·SEO ============================== */
+.an-stack { display: flex; flex-direction: column; gap: 14px; }
+.an-toolbar {
+	display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+	padding: 10px 14px; background: var(--panel);
+	border: 1px solid var(--line); border-radius: var(--radius);
+}
+.an-month-nav { display: inline-flex; align-items: center; gap: 6px; }
+.an-month-nav select {
+	padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px;
+	background: var(--bg); font-weight: 600;
+}
+.an-kpis {
+	display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+	gap: 10px;
+}
+.an-kpi {
+	background: var(--panel); border: 1px solid var(--line);
+	border-radius: var(--radius); padding: 12px 14px;
+	display: flex; flex-direction: column; gap: 4px;
+}
+.an-kpi-label { font-size: 12px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.an-kpi-val { font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+.an-kpi-sub { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.delta { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; }
+.delta.up { background: rgba(23, 166, 127, .14); color: var(--primary); }
+.delta.down { background: rgba(214, 69, 69, .14); color: var(--danger); }
+.delta.flat { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+
+.an-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.an-grid3 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
+@media (max-width: 1020px) { .an-grid2, .an-grid3 { grid-template-columns: 1fr; } }
+
+.seg-group { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.seg-btn {
+	padding: 4px 10px; font-size: 12px; border-radius: 999px;
+	border: 1px solid var(--line); background: var(--bg); cursor: pointer; color: var(--muted);
+}
+.seg-btn.on {
+	background: var(--primary-soft); color: var(--primary);
+	border-color: var(--primary); font-weight: 600;
+}
+
+.chart-wrap { position: relative; width: 100%; overflow-x: auto; }
+.chart-svg { width: 100%; height: auto; display: block; min-width: 520px; }
+.chart-tip {
+	position: fixed; z-index: 80; pointer-events: none;
+	background: var(--panel); color: var(--text);
+	border: 1px solid var(--line); border-radius: 8px;
+	padding: 8px 10px; font-size: 12px; line-height: 1.5;
+	box-shadow: 0 8px 24px rgba(0,0,0,.22); max-width: 280px;
+}
+
+.channel-bar {
+	display: flex; height: 14px; border-radius: 999px; overflow: hidden;
+	background: var(--bg); border: 1px solid var(--line); margin: 8px 0 12px;
+}
+.ch-seo { background: #17a67f; }
+.ch-geo { background: #7c5cff; }
+.ch-ref { background: #3b82f6; }
+.ch-dir { background: #94a3b8; }
+.channel-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; margin-bottom: 10px; }
+.ch-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+.an-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.an-table th, .an-table td {
+	padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle;
+}
+.an-table th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.an-table td.num, .an-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.an-table tr.active-row { background: var(--primary-soft); }
+.an-table tbody tr:hover { background: var(--primary-soft); }
+.an-scroll { overflow-x: auto; }
+
+.bar-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 9px; }
+.bar-row-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.bar-row-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { height: 7px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 999px; background: var(--primary); }
+.bar-fill.geo { background: #7c5cff; }
+.bar-fill.ref { background: #3b82f6; }
+.bar-fill.warn { background: var(--warn); }
+.bar-fill.err { background: var(--danger); }
+
+.tag-pill {
+	display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px;
+	border: 1px solid var(--line); white-space: nowrap;
+}
+.tag-pill.geo { color: #7c5cff; border-color: rgba(124, 92, 255, .45); background: rgba(124, 92, 255, .1); }
+.tag-pill.seo { color: var(--primary); border-color: rgba(23, 166, 127, .45); background: var(--primary-soft); }
+.tag-pill.tool { color: #3b82f6; border-color: rgba(59, 130, 246, .45); background: rgba(59, 130, 246, .1); }
+.tag-pill.warn { color: var(--warn); border-color: var(--warn); background: rgba(183, 121, 31, .1); }
+.tag-pill.err { color: var(--danger); border-color: var(--danger); background: rgba(214, 69, 69, .1); }
+.tag-pill.ok { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); }
+
+.score-pill {
+	display: inline-block; min-width: 38px; text-align: center; font-weight: 700;
+	font-size: 12px; padding: 2px 7px; border-radius: 6px;
+}
+.score-hi { background: rgba(23, 166, 127, .16); color: var(--primary); }
+.score-mid { background: rgba(183, 121, 31, .16); color: var(--warn); }
+.score-lo { background: rgba(214, 69, 69, .16); color: var(--danger); }
+
+.audit-issues { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.audit-issue-warn { color: var(--warn); }
+.audit-issue-tip { color: var(--muted); }
+.infra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.infra-card {
+	border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; background: var(--bg);
+	display: flex; flex-direction: column; gap: 3px;
+}
+.bot-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.an-banner {
+	padding: 10px 12px; border-radius: 8px; font-size: 13px;
+	border: 1px solid var(--warn); background: rgba(183, 121, 31, .09);
+}
+.btn-xs { padding: 3px 8px; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -221,6 +339,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 		<button type="button" class="tab" data-tab="gallery">相册</button>
 		<button type="button" class="tab" data-tab="friends">友链</button>
 		<button type="button" class="tab" data-tab="ads">广告</button>
+		<button type="button" class="tab" data-tab="analytics">数据</button>
 	</div>
 	<div class="spacer"></div>
 	<span id="gitChip" class="git-chip">读取中…</span>
@@ -512,6 +631,190 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 	</section>
 </main>
 
+<!-- ============================== 数据 / GEO·SEO ============================== -->
+<main id="tab-analytics" class="hidden" style="grid-template-columns:1fr">
+	<div class="an-stack">
+		<!-- 顶部操作栏 -->
+		<div class="an-toolbar">
+			<div class="an-month-nav">
+				<button type="button" class="btn btn-xs" id="anPrevMonth" title="上一个月">‹</button>
+				<select id="anMonthSelect" aria-label="选择统计月份"></select>
+				<button type="button" class="btn btn-xs" id="anNextMonth" title="下一个月">›</button>
+			</div>
+			<span class="hint" id="anSyncMeta">正在加载数据…</span>
+			<span class="spacer"></span>
+			<a class="btn btn-xs hidden" id="anClarityLink" href="https://clarity.microsoft.com/" target="_blank" rel="noopener">Clarity 热力图</a>
+			<button type="button" class="btn btn-xs" id="anBtnCsvMonthly">导出月报 CSV</button>
+			<button type="button" class="btn btn-xs" id="anBtnCsvDaily">导出日报 CSV</button>
+			<button type="button" class="btn btn-xs" id="anBtnConfig">数据源设置</button>
+			<button type="button" class="btn primary btn-xs" id="anBtnSync">同步 Cloudflare 数据</button>
+		</div>
+
+		<div id="anTokenBanner" class="an-banner hidden"></div>
+
+		<!-- 单月核心 KPI -->
+		<div class="an-kpis" id="anMonthKpis"></div>
+
+		<!-- 单月每日趋势折线图 -->
+		<section class="panel">
+			<div class="panel-head">
+				<span id="anDailyTitle">单月每日访问趋势</span>
+				<span class="spacer"></span>
+				<div class="seg-group" id="anDailyMetricSeg">
+					<button type="button" class="seg-btn on" data-metric="pageViews">PV 浏览量</button>
+					<button type="button" class="seg-btn" data-metric="uniques">UV 独立访客</button>
+					<button type="button" class="seg-btn" data-metric="rumPageLoads">真实访问 (RUM)</button>
+					<button type="button" class="seg-btn" data-metric="requests">总请求</button>
+					<button type="button" class="seg-btn" data-metric="bytes">流量 (MB)</button>
+					<button type="button" class="seg-btn" data-metric="status404">404 异常</button>
+					<button type="button" class="seg-btn" data-metric="bots">爬虫抓取</button>
+				</div>
+			</div>
+			<div class="panel-body">
+				<div class="chart-wrap" id="anDailyChart"></div>
+			</div>
+		</section>
+
+		<!-- GEO / SEO 流量渠道归因 & 热门着陆页 -->
+		<div class="an-grid2">
+			<section class="panel">
+				<div class="panel-head">
+					<span>GEO / SEO 流量来源归因</span>
+					<span class="spacer"></span>
+					<span class="hint" id="anRumScopeHint"></span>
+				</div>
+				<div class="panel-body" id="anChannelPanel"></div>
+			</section>
+
+			<section class="panel">
+				<div class="panel-head">
+					<span>热门着陆页 TOP 12（真实浏览器）</span>
+					<span class="spacer"></span>
+					<span class="hint">点击文章标题可跳转编辑</span>
+				</div>
+				<div class="panel-body" id="anTopPagesPanel"></div>
+			</section>
+		</div>
+
+		<!-- 渠道 -> 着陆页精准归因 + 地域/设备分布 -->
+		<div class="an-grid3">
+			<section class="panel">
+				<div class="panel-head">
+					<span>渠道 → 着陆页引流明细（搜索 / AI / 外链）</span>
+					<span class="spacer"></span>
+					<span class="hint">评估哪些文章拿到了搜索与 AI 推荐</span>
+				</div>
+				<div class="panel-body an-scroll" id="anAttributionPanel"></div>
+			</section>
+
+			<section class="panel">
+				<div class="panel-head">
+					<span id="anCountryTitle">单月国家 / 地区与设备分布</span>
+					<span class="spacer"></span>
+					<span class="hint">Zone 全量请求 + RUM 设备占比</span>
+				</div>
+				<div class="panel-body" id="anGeoPanel"></div>
+			</section>
+		</div>
+
+		<!-- AI 爬虫 (GEO) 与搜索引擎爬虫 (SEO) 抓取监测 -->
+		<section class="panel">
+			<div class="panel-head">
+				<span>AI 爬虫（GEO）与搜索引擎爬虫（SEO）抓取监测</span>
+				<span class="spacer"></span>
+				<span class="hint" id="anCrawlerScopeHint"></span>
+			</div>
+			<div class="panel-body" id="anCrawlerPanel"></div>
+		</section>
+
+		<!-- 历史数据统计分析（累计总览 + 月度对比柱状图 + 月度统计表） -->
+		<section class="panel">
+			<div class="panel-head">
+				<span>历史数据统计分析（全时段月度对比）</span>
+				<span class="spacer"></span>
+				<div class="seg-group" id="anMonthMetricSeg">
+					<button type="button" class="seg-btn on" data-metric="pageViews">月总 PV</button>
+					<button type="button" class="seg-btn" data-metric="avgDailyPv">日均 PV</button>
+					<button type="button" class="seg-btn" data-metric="uniques">月 UV 累计</button>
+					<button type="button" class="seg-btn" data-metric="rumPageLoads">真实访问 (RUM)</button>
+					<button type="button" class="seg-btn" data-metric="requests">总请求</button>
+					<button type="button" class="seg-btn" data-metric="bytes">月流量 (MB)</button>
+				</div>
+			</div>
+			<div class="panel-body">
+				<div class="an-kpis" id="anHistoryKpis" style="margin-bottom:14px"></div>
+				<div class="chart-wrap" id="anMonthlyChart" style="margin-bottom:14px"></div>
+				<div class="an-scroll" id="anMonthlyTable"></div>
+			</div>
+		</section>
+
+		<!-- 线上 GEO / SEO 基础设施自检 & IndexNow 推送 -->
+		<section class="panel">
+			<div class="panel-head">
+				<span>线上 GEO / SEO 基础设施自检与收录推送</span>
+				<span class="spacer"></span>
+				<button type="button" class="btn btn-xs" id="anBtnInfraCheck">重新检测线上状态</button>
+				<button type="button" class="btn primary btn-xs" id="anBtnIndexNowAll">IndexNow 推送全站 URL</button>
+			</div>
+			<div class="panel-body" id="anInfraPanel">
+				<p class="hint" style="margin:0">点击「重新检测线上状态」检查线上 <span class="mono">robots.txt</span>（是否被 Cloudflare 拦截 AI/百度爬虫）、<span class="mono">/llms.txt</span>、<span class="mono">/sitemap-index.xml</span>、<span class="mono">/rss.xml</span> 与 IndexNow 校验文件。</p>
+			</div>
+		</section>
+
+		<!-- 站内文章 GEO / SEO 健康度体检 -->
+		<section class="panel">
+			<div class="panel-head">
+				<span>站内文章 GEO / SEO 健康度诊断</span>
+				<span class="spacer"></span>
+				<span class="hint" id="anAuditSummary"></span>
+			</div>
+			<div class="panel-body an-scroll" id="anPostAuditPanel"></div>
+		</section>
+	</div>
+</main>
+
+<dialog id="analyticsConfigDlg">
+	<div class="panel-head">Cloudflare 数据源设置（仅保存于本机，不提交 Git）</div>
+	<div class="panel-body">
+		<p class="hint" style="margin-top:0">
+			配置保存在 <span class="mono">.admin-data/analytics-config.json</span>（已加入 <span class="mono">.gitignore</span>）。
+			在 Cloudflare 控制台 → <b>My Profile → API Tokens → Create Custom Token</b> 创建一个只读令牌，只需勾选两项权限：
+			<br />1. <span class="mono">Account → Account Analytics → Read</span>（用于 Web Analytics / RUM）
+			<br />2. <span class="mono">Zone → Analytics → Read</span>（用于全站历史访问量、地区与 AI/SEO 爬虫日志）
+		</p>
+		<div class="field">
+			<label for="an-cfg-token">Cloudflare 只读 API Token <span id="an-cfg-token-hint" class="mono"></span></label>
+			<input type="password" id="an-cfg-token" placeholder="留空表示保留已保存的 Token" autocomplete="off" />
+		</div>
+		<div class="grid2">
+			<div class="field">
+				<label for="an-cfg-account">Account ID</label>
+				<input type="text" id="an-cfg-account" class="mono" />
+			</div>
+			<div class="field">
+				<label for="an-cfg-zone">Zone ID</label>
+				<input type="text" id="an-cfg-zone" class="mono" />
+			</div>
+			<div class="field">
+				<label for="an-cfg-sitetag">Web Analytics Site Tag</label>
+				<input type="text" id="an-cfg-sitetag" class="mono" />
+			</div>
+			<div class="field">
+				<label for="an-cfg-host">站点域名（Host）</label>
+				<input type="text" id="an-cfg-host" class="mono" />
+			</div>
+		</div>
+		<div class="actions">
+			<button type="button" class="btn primary" id="anBtnSaveSyncCfg">保存并立即同步</button>
+			<button type="button" class="btn" id="anBtnSaveCfg">仅保存</button>
+			<span class="spacer"></span>
+			<button type="button" class="btn" id="anBtnCancelCfg">取消</button>
+		</div>
+	</div>
+</dialog>
+
+<div id="anChartTip" class="chart-tip hidden"></div>
+
 <dialog id="publishDlg">
 	<div class="panel-head">发布上线</div>
 	<div class="panel-body">
@@ -552,5 +855,6 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 	window.ADMIN_TOKEN = "__ADMIN_TOKEN__";
 </script>
 <script src="/ui.js" defer></script>
+<script src="/analytics-ui.js" defer></script>
 </body>
 </html>

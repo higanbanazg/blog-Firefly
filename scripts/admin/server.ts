@@ -28,6 +28,14 @@ import sharp from "sharp";
 import { siteConfig } from "../../src/config/siteConfig";
 import type { GalleryAlbum } from "../../src/types/galleryConfig";
 import type { AdSlot } from "../../src/types/sidebarConfig";
+import {
+	buildAnalyticsReport,
+	checkGeoSeoInfra,
+	exportAnalyticsCsv,
+	pushIndexNow,
+	saveAnalyticsConfig,
+	syncCloudflareAnalytics,
+} from "./analytics";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
@@ -51,6 +59,7 @@ const GALLERY_DIR = path.join(ROOT, "public", "gallery");
 const AD_IMAGES_DIR = path.join(ROOT, "public", "slot-images");
 const UI_HTML = path.join(HERE, "ui.html");
 const UI_JS = path.join(HERE, "ui.js");
+const ANALYTICS_UI_JS = path.join(HERE, "analytics-ui.js");
 
 const PORT = Number(process.env.ADMIN_PORT || 4322);
 const BIND = "127.0.0.1";
@@ -1309,10 +1318,38 @@ async function route(url: URL, req: IncomingMessage): Promise<unknown> {
 		if (p === "/api/slug") {
 			return { slug: toSlug(url.searchParams.get("title") || "") };
 		}
+		if (p === "/api/analytics") {
+			return buildAnalyticsReport(url.searchParams.get("month") || undefined);
+		}
+		if (p === "/api/analytics/csv") {
+			return exportAnalyticsCsv(url.searchParams.get("scope") || "monthly");
+		}
 		throw new Error(`未知接口：${p}`);
 	}
 
 	const body = await readBody(req);
+	if (p === "/api/analytics/config") {
+		const saved = saveAnalyticsConfig({
+			apiToken: typeof body.apiToken === "string" ? body.apiToken : undefined,
+			clearToken: Boolean(body.clearToken),
+			accountId:
+				typeof body.accountId === "string" ? body.accountId : undefined,
+			zoneId: typeof body.zoneId === "string" ? body.zoneId : undefined,
+			siteTag: typeof body.siteTag === "string" ? body.siteTag : undefined,
+			host: typeof body.host === "string" ? body.host : undefined,
+		});
+		if (body.syncAfter) {
+			const synced = await syncCloudflareAnalytics();
+			return { config: saved, synced };
+		}
+		return { config: saved, report: buildAnalyticsReport() };
+	}
+	if (p === "/api/analytics/sync") return syncCloudflareAnalytics();
+	if (p === "/api/analytics/infra-check") return checkGeoSeoInfra();
+	if (p === "/api/analytics/indexnow") {
+		const urls = Array.isArray(body.urls) ? body.urls.map(String) : undefined;
+		return pushIndexNow(urls);
+	}
 	if (p === "/api/post/save") return savePost(body as unknown as PostPayload);
 	if (p === "/api/post/delete") return deletePost(String(body.slug || ""));
 	if (p === "/api/dynamic/save") {
@@ -1423,6 +1460,15 @@ const server = http.createServer((req, res) => {
 			"Cache-Control": "no-store",
 		});
 		res.end(fs.readFileSync(UI_JS, "utf8"));
+		return;
+	}
+
+	if (url.pathname === "/analytics-ui.js") {
+		res.writeHead(200, {
+			"Content-Type": "text/javascript; charset=utf-8",
+			"Cache-Control": "no-store",
+		});
+		res.end(fs.readFileSync(ANALYTICS_UI_JS, "utf8"));
 		return;
 	}
 

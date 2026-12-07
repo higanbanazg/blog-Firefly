@@ -21,7 +21,11 @@ pnpm-debug.log*
 
 # environment variables
 .env
+.env.local
 .env.production
+
+# local admin analytics config (API token) & cached historical data
+.admin-data/
 
 # macOS-specific files
 .DS_Store
