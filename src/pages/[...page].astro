@@ -16,9 +16,15 @@ export const getStaticPaths = (async ({ paginate }) => {
 const { page } = Astro.props;
 
 const len = page.data.length;
+const paginatedTitle =
+	page.currentPage > 1 ? `第 ${page.currentPage} 页` : undefined;
+const paginatedDescription =
+	page.currentPage > 1
+		? `${siteConfig.description}（第 ${page.currentPage} 页，共 ${page.lastPage} 页）`
+		: undefined;
 ---
 
-<MainGridLayout>
+<MainGridLayout title={paginatedTitle} description={paginatedDescription}>
   <PostPage page={page} />
   {
     page.total > page.size && (

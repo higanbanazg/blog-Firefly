@@ -4,6 +4,50 @@ export function formatDateToYYYYMMDD(date: Date): string {
 	return date.toISOString().substring(0, 10);
 }
 
+// 输出带站点时区偏移量的 ISO 8601 时间字符串（如 2026-12-07T00:00:00+08:00），
+// 供 Schema.org datePublished / dateModified 与 Open Graph article:*_time 使用。
+export function formatDateToISOWithTimezone(dateInput: Date | string): string {
+	const date = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
+	const tz = siteConfig.timezone || "Asia/Shanghai";
+
+	const tzToken =
+		new Intl.DateTimeFormat("en-US", {
+			timeZone: tz,
+			timeZoneName: "longOffset",
+		})
+			.formatToParts(date)
+			.find((part) => part.type === "timeZoneName")?.value || "GMT";
+
+	const offset =
+		tzToken === "GMT" || tzToken === "UTC"
+			? "+00:00"
+			: tzToken.replace(/^(?:GMT|UTC)/, "");
+
+	// Frontmatter 中仅写 YYYY-MM-DD 时 YAML 会按 UTC 00:00:00 解析，保留原日历日并补站点时区。
+	if (
+		date.getUTCHours() === 0 &&
+		date.getUTCMinutes() === 0 &&
+		date.getUTCSeconds() === 0 &&
+		date.getUTCMilliseconds() === 0
+	) {
+		return `${date.toISOString().substring(0, 10)}T00:00:00${offset}`;
+	}
+
+	const parts = new Intl.DateTimeFormat("en-CA", {
+		timeZone: tz,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+		hourCycle: "h23",
+	}).formatToParts(date);
+	const get = (type: Intl.DateTimeFormatPartTypes) =>
+		parts.find((part) => part.type === type)?.value || "";
+	return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:${get("second")}${offset}`;
+}
+
 // 国际化日期格式化函数
 export function formatDateI18n(
 	dateInput: Date | string,

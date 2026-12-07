@@ -1,4 +1,6 @@
 import { setMaxListeners } from "node:events";
+import fs from "node:fs";
+import path from "node:path";
 import cloudflare from "@astrojs/cloudflare";
 import { unified } from "@astrojs/markdown-remark";
 import mdx from "@astrojs/mdx";
@@ -14,6 +16,7 @@ import icon from "astro-icon";
 import { pluginLanguageLogo } from "ec-lang-logo"; /* Language Logo */
 import { pluginCollapsible } from "expressive-code-collapsible"; /* Collapsible */
 import { pluginLanguageBadge } from "expressive-code-language-badge"; /* Language Badge */
+import matter from "gray-matter";
 import katex from "katex";
 import "katex/dist/contrib/mhchem.mjs"; // 加载 mhchem 扩展
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
@@ -60,6 +63,65 @@ const adapter = process.env.CF_WORKERS
 			imageService: "compile",
 		})
 	: undefined;
+
+// 递归收集文章与动态的最后修改日期（优先 updated，回落 published），用于注入 sitemap <lastmod>，
+// 帮助 Googlebot / Bingbot 识别最新更新内容并加快重新抓取。
+const postLastmodMap = (() => {
+	const map = new Map();
+	const postsDir = path.resolve("src/content/posts");
+	let latest = "";
+
+	const collectMarkdownFiles = (dir, prefix = "") => {
+		if (!fs.existsSync(dir)) return [];
+		const results = [];
+		for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+			const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+			if (entry.isDirectory()) {
+				results.push(...collectMarkdownFiles(path.join(dir, entry.name), rel));
+			} else if (entry.isFile() && /\.(md|mdx)$/i.test(entry.name)) {
+				results.push({ fullPath: path.join(dir, entry.name), relPath: rel });
+			}
+		}
+		return results;
+	};
+
+	for (const file of collectMarkdownFiles(postsDir)) {
+		const slug = file.relPath.replace(/\.(md|mdx)$/i, "");
+		const parsed = matter(fs.readFileSync(file.fullPath, "utf8"));
+		if (parsed.data?.draft) continue;
+		const rawDate = parsed.data?.updated || parsed.data?.published;
+		if (!rawDate) continue;
+		const iso =
+			rawDate instanceof Date
+				? rawDate.toISOString()
+				: new Date(String(rawDate)).toISOString();
+		if (!Number.isNaN(Date.parse(iso))) {
+			map.set(`/posts/${slug}/`, iso);
+			if (!latest || iso > latest) latest = iso;
+		}
+	}
+
+	let dynamicLatest = "";
+	for (const file of collectMarkdownFiles(
+		path.resolve("src/content/dynamic"),
+	)) {
+		const parsed = matter(fs.readFileSync(file.fullPath, "utf8"));
+		const rawDate = parsed.data?.published;
+		if (!rawDate) continue;
+		const iso =
+			rawDate instanceof Date
+				? rawDate.toISOString()
+				: new Date(String(rawDate)).toISOString();
+		if (
+			!Number.isNaN(Date.parse(iso)) &&
+			(!dynamicLatest || iso > dynamicLatest)
+		) {
+			dynamicLatest = iso;
+		}
+	}
+
+	return { map, latest, dynamicLatest };
+})();
 
 // https://astro.build/config
 export default defineConfig({
@@ -242,7 +304,7 @@ export default defineConfig({
 				if (pathname === "/dynamic/comments/") {
 					return false;
 				}
-				if (pathname === "/search/") {
+				if (pathname === "/search/" || pathname === "/404/") {
 					return false;
 				}
 				if (pathname === "/friends/" && !siteConfig.pages.friends) {
@@ -265,6 +327,26 @@ export default defineConfig({
 				}
 
 				return true;
+			},
+			serialize: (item) => {
+				const pathname = new URL(item.url).pathname;
+				const postLastmod = postLastmodMap.map.get(pathname);
+				if (postLastmod) {
+					return { ...item, lastmod: postLastmod };
+				}
+				if (pathname === "/dynamic/" && postLastmodMap.dynamicLatest) {
+					return { ...item, lastmod: postLastmodMap.dynamicLatest };
+				}
+				if (
+					postLastmodMap.latest &&
+					(pathname === "/" ||
+						pathname === "/archive/" ||
+						pathname === "/categories/" ||
+						pathname === "/tags/")
+				) {
+					return { ...item, lastmod: postLastmodMap.latest };
+				}
+				return item;
 			},
 		}),
 		mdx(),

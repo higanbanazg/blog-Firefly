@@ -8,6 +8,9 @@ import { visit } from "unist-util-visit";
  * @param {string} [options.siteUrl] - 站点URL，用于判断是否为内部链接
  * @returns {Function} rehype transformer
  */
+const AFFILIATE_URL_RE =
+	/([?&](?:aff|ref|invite|referral)=|\/aff\.php\b|\/share\/|\/\/(?:www\.)?cutt\.ly\/)/i;
+
 export default function rehypeExternalLinks(options = {}) {
 	const siteUrl = options.siteUrl || "";
 	let siteHost = "";
@@ -37,7 +40,9 @@ export default function rehypeExternalLinks(options = {}) {
 			}
 
 			node.properties.target = "_blank";
-			node.properties.rel = "noopener noreferrer";
+			node.properties.rel = AFFILIATE_URL_RE.test(href)
+				? "sponsored nofollow noopener noreferrer"
+				: "noopener noreferrer";
 		});
 	};
 }

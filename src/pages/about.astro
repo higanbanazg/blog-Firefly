@@ -2,6 +2,7 @@
 
 import { getEntry, render } from "astro:content";
 import Markdown from "@components/common/Markdown.astro";
+import { profileConfig, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
@@ -13,8 +14,41 @@ if (!aboutPost) {
 }
 
 const { Content } = await render(aboutPost);
+const siteOrigin = Astro.site
+	? new URL("/", Astro.site).toString()
+	: new URL("/", siteConfig.site_url).toString();
+const aboutUrl = new URL("/about/", siteOrigin).toString();
+const aboutDescription = `关于 ${profileConfig.name} 与 ${siteConfig.title}：${siteConfig.description}`;
+const authorSameAs = profileConfig.links
+	.map((l) => l.url)
+	.filter((u) => /^https?:\/\//i.test(u));
+const profileJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "ProfilePage",
+	"@id": `${aboutUrl}#profilepage`,
+	url: aboutUrl,
+	name: `${i18n(I18nKey.about)} - ${siteConfig.title}`,
+	description: aboutDescription,
+	isPartOf: {
+		"@id": `${siteOrigin}#website`,
+	},
+	mainEntity: {
+		"@type": "Person",
+		"@id": `${siteOrigin}#author`,
+		name: profileConfig.name,
+		description: profileConfig.bio,
+		url: aboutUrl,
+		...(authorSameAs.length > 0 ? { sameAs: authorSameAs } : {}),
+	},
+};
 ---
-<MainGridLayout title={i18n(I18nKey.about)} description={i18n(I18nKey.about)}>
+<MainGridLayout title={i18n(I18nKey.about)} description={aboutDescription}>
+    <script
+        is:inline
+        slot="head"
+        type="application/ld+json"
+        set:html={JSON.stringify(profileJsonLd)}
+    />
     <div class="flex w-full rounded-(--radius-large) overflow-hidden relative min-h-32">
         <div class="card-base z-10 px-9 py-6 relative w-full ">
             <Markdown class="mt-2">

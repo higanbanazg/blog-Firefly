@@ -6,6 +6,10 @@ import type { APIRoute } from "astro";
  * （Google 明确不建议屏蔽 CSS/JS），文章配图也进不了图片搜索。
  */
 const robotsTxt = `
+# Welcome global search engines and AI search crawlers (SEO & GEO)
+# LLMs Index: ${new URL("llms.txt", import.meta.env.SITE).href}
+# LLMs Full:  ${new URL("llms-full.txt", import.meta.env.SITE).href}
+
 User-agent: *
 Allow: /
 Disallow: /api/

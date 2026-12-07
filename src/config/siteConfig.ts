@@ -22,11 +22,21 @@ export const siteConfig: SiteConfig = {
 	// 站点描述
 	// 会进 <meta name="description">、OpenGraph 和 RSS，搜索引擎直接抓这段。
 	// 原值是主题自身的推广文案（介绍 Firefly 主题有多好用），和本站内容无关，已替换。
-	description: "higanbana 的个人博客，记录技术笔记、项目实践与日常。",
+	description:
+		"higanbana 的个人技术博客，专注分享 VPS 与 3X-UI 节点搭建、静态住宅 IP 中转配置、跨境网络环境隔离与项目实践笔记。",
 
 	// 站点关键词
 	// 原值里的 Firefly / Fuwari 是主题名，不是本站主题内容，已去掉。
-	keywords: ["higanbana", "个人博客", "技术博客", "Astro"],
+	keywords: [
+		"higanbana",
+		"技术博客",
+		"VPS教程",
+		"3X-UI",
+		"VLESS REALITY",
+		"静态住宅IP",
+		"Residential IP",
+		"跨境网络环境",
+	],
 
 	// 主题色
 	themeColor: {

@@ -1,5 +1,6 @@
 ---
 import { Icon } from "astro-icon/components";
+import { siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
@@ -7,9 +8,17 @@ import { getCategoryList } from "@/utils/content-utils";
 
 const categories = await getCategoryList();
 const totalPosts = categories.reduce((sum, cat) => sum + cat.count, 0);
+const categoryPreview = categories
+	.slice(0, 6)
+	.map((cat) => cat.name)
+	.join("、");
+const categoriesDescription =
+	categories.length > 0
+		? `${siteConfig.title} 文章分类索引：共 ${categories.length} 个分类、${totalPosts} 篇文章（涵盖${categoryPreview}等主题）。`
+		: `${siteConfig.title} 全部文章分类索引。`;
 ---
 
-<MainGridLayout title={i18n(I18nKey.categories)}>
+<MainGridLayout title={i18n(I18nKey.categories)} description={categoriesDescription}>
     <!-- 页面标题 -->
     <div class="card-base px-8 py-6 mb-4">
         <div class="text-2xl font-bold text-(--primary) mb-2">

@@ -26,7 +26,10 @@ import { licenseConfig } from "@/config/licenseConfig";
 import { profileConfig } from "@/config/profileConfig";
 import { siteConfig } from "@/config/siteConfig";
 import { sponsorConfig } from "@/config/sponsorConfig";
-import { formatDateToYYYYMMDD } from "@/utils/date-utils";
+import {
+	formatDateToISOWithTimezone,
+	formatDateToYYYYMMDD,
+} from "@/utils/date-utils";
 import { getApiUrlList, processCoverImageSync } from "@/utils/image-utils";
 import { url } from "@/utils/url-utils";
 
@@ -92,54 +95,198 @@ dayjs.extend(utc);
 
 // 站内绝对地址：用 Astro.site 而非 Astro.url，避免 Workers 运行时里
 // host 取自请求头、以及 ?query 被带进结构化数据。
-const postUrl = new URL(Astro.url.pathname, Astro.site).toString();
+const postSlug = removeFileExtension(entry.id);
+const siteOrigin = Astro.site
+	? new URL("/", Astro.site).toString()
+	: new URL("/", siteConfig.site_url).toString();
+const postUrl = new URL(Astro.url.pathname, siteOrigin).toString();
+const postMarkdownUrl = !entry.data.password
+	? new URL(`/markdown/${postSlug}.md`, siteOrigin).toString()
+	: undefined;
 
 // 结构化数据的配图直接复用构建期生成的 OG 图（1200x630，符合 Google 对
 // Article 配图的尺寸建议）。正文封面是相对 md 文件的路径，拿不到构建后的
 // 绝对 URL，所以不用它。
 const jsonLdImage = siteConfig.post.generateOgImages
-	? new URL(`/og/${entry.id}.png`, Astro.site).toString()
+	? new URL(`/og/${postSlug}.png`, siteOrigin).toString()
 	: undefined;
 
 const siteLogo = siteConfig.favicon[0]?.src;
+const postLang = entry.data.lang
+	? entry.data.lang.replace("_", "-")
+	: siteConfig.lang.replace("_", "-");
+const authorSameAs = profileConfig.links
+	.map((l) => l.url)
+	.filter((u) => /^https?:\/\//i.test(u));
+const publishedIso = formatDateToISOWithTimezone(entry.data.published);
+const modifiedIso = formatDateToISOWithTimezone(
+	entry.data.updated || entry.data.published,
+);
+
+// 清理 Markdown 行内语法为自然纯文本，保留词内连字符（如 3X-UI、VLESS-REALITY）
+// 且不在中文标点前产生多余空格。
+const cleanFaqAnswer = (raw: string): string =>
+	raw
+		.replace(/```[\s\S]*?```/g, "")
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+		.replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")
+		.replace(/`([^`\n]+)`/g, "$1")
+		.replace(/\*\*([^*]+)\*\*/g, "$1")
+		.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "$1")
+		.replace(/__([^_]+)__/g, "$1")
+		.replace(/~~([^~]+)~~/g, "$1")
+		.replace(/^\s*(?:>\s*|[-*+]\s+|\d+\.\s+)/gm, "")
+		.replace(/<[^>]+>/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+
+// 自动从正文的「## ...常见问题 / FAQ」小节中提取 ### 问答对，生成 FAQPage 结构化数据，
+// 提升搜索引擎富摘要与 AI 引擎（GEO）直接问答引用率。
+const extractFaqItems = (
+	markdown: string,
+): Array<{ question: string; answer: string }> => {
+	const sections = markdown.split(/^##\s+/m).slice(1);
+	const faqSection = sections.find((sec) => {
+		const heading = (sec.split("\n", 1)[0] || "").trim();
+		return /(常见问题|FAQ|Q&A)/i.test(heading);
+	});
+	if (!faqSection) return [];
+	const body = faqSection.slice(faqSection.indexOf("\n") + 1);
+	const items: Array<{ question: string; answer: string }> = [];
+	const qaBlocks = body.split(/^###\s+/m).slice(1);
+	for (const block of qaBlocks) {
+		const nl = block.indexOf("\n");
+		if (nl < 0) continue;
+		const question = cleanFaqAnswer(block.slice(0, nl));
+		const answer = cleanFaqAnswer(block.slice(nl + 1));
+		if (question && answer.length >= 10) {
+			items.push({ question, answer });
+		}
+	}
+	return items;
+};
+
+const faqItems = entry.data.password ? [] : extractFaqItems(entry.body ?? "");
+
+const breadcrumbItems = [
+	{
+		"@type": "ListItem",
+		position: 1,
+		name: siteConfig.title,
+		item: siteOrigin,
+	},
+	...(entry.data.category
+		? [
+				{
+					"@type": "ListItem",
+					position: 2,
+					name: entry.data.category,
+					item: new URL(
+						`/archive/?category=${encodeURIComponent(entry.data.category)}`,
+						siteOrigin,
+					).toString(),
+				},
+			]
+		: []),
+	{
+		"@type": "ListItem",
+		position: entry.data.category ? 3 : 2,
+		name: entry.data.title,
+		item: postUrl,
+	},
+];
+
+const jsonLdGraph: Record<string, unknown>[] = [
+	{
+		"@type": "BlogPosting",
+		"@id": `${postUrl}#article`,
+		isPartOf: {
+			"@id": `${siteOrigin}#website`,
+		},
+		headline: entry.data.title,
+		description: entry.data.description || entry.data.title,
+		keywords: entry.data.tags,
+		...(entry.data.category ? { articleSection: entry.data.category } : {}),
+		...(remarkPluginFrontmatter.words
+			? { wordCount: remarkPluginFrontmatter.words }
+			: {}),
+		isAccessibleForFree: !entry.data.password,
+		...(entry.data.tags.length > 0
+			? {
+					about: entry.data.tags.map((tag) => ({
+						"@type": "Thing",
+						name: tag,
+					})),
+				}
+			: {}),
+		url: postUrl,
+		mainEntityOfPage: {
+			"@type": "WebPage",
+			"@id": postUrl,
+		},
+		...(jsonLdImage
+			? {
+					image: [
+						{
+							"@type": "ImageObject",
+							url: jsonLdImage,
+							width: 1200,
+							height: 630,
+						},
+					],
+				}
+			: {}),
+		author: {
+			"@type": "Person",
+			"@id": `${siteOrigin}#author`,
+			name: profileConfig.name,
+			url: new URL("/about/", siteOrigin).toString(),
+			...(authorSameAs.length > 0 ? { sameAs: authorSameAs } : {}),
+		},
+		publisher: {
+			"@type": "Organization",
+			"@id": `${siteOrigin}#organization`,
+			name: siteConfig.title,
+			url: siteOrigin,
+			...(siteLogo
+				? {
+						logo: {
+							"@type": "ImageObject",
+							url: new URL(siteLogo, siteOrigin).toString(),
+						},
+					}
+				: {}),
+		},
+		datePublished: publishedIso,
+		dateModified: modifiedIso,
+		inLanguage: postLang,
+	},
+	{
+		"@type": "BreadcrumbList",
+		"@id": `${postUrl}#breadcrumb`,
+		itemListElement: breadcrumbItems,
+	},
+	...(faqItems.length > 0
+		? [
+				{
+					"@type": "FAQPage",
+					"@id": `${postUrl}#faq`,
+					mainEntity: faqItems.map((item) => ({
+						"@type": "Question",
+						name: item.question,
+						acceptedAnswer: {
+							"@type": "Answer",
+							text: item.answer,
+						},
+					})),
+				},
+			]
+		: []),
+];
 
 const jsonLd = {
 	"@context": "https://schema.org",
-	"@type": "BlogPosting",
-	headline: entry.data.title,
-	description: entry.data.description || entry.data.title,
-	keywords: entry.data.tags,
-	url: postUrl,
-	mainEntityOfPage: {
-		"@type": "WebPage",
-		"@id": postUrl,
-	},
-	...(jsonLdImage ? { image: [jsonLdImage] } : {}),
-	author: {
-		"@type": "Person",
-		name: profileConfig.name,
-		url: Astro.site,
-	},
-	publisher: {
-		"@type": "Organization",
-		name: siteConfig.title,
-		url: Astro.site,
-		...(siteLogo
-			? {
-					logo: {
-						"@type": "ImageObject",
-						url: new URL(siteLogo, Astro.site).toString(),
-					},
-				}
-			: {}),
-	},
-	datePublished: formatDateToYYYYMMDD(entry.data.published),
-	dateModified: formatDateToYYYYMMDD(
-		entry.data.updated || entry.data.published,
-	),
-	inLanguage: entry.data.lang
-		? entry.data.lang.replace("_", "-")
-		: siteConfig.lang.replace("_", "-"),
+	"@graph": jsonLdGraph,
 };
 
 const relatedPosts = await getRelatedPosts(entry, 5);
@@ -151,7 +298,7 @@ const relatedPosts = await getRelatedPosts(entry, 5);
   description={entry.data.description}
   lang={entry.data.lang}
   setOGTypeArticle={true}
-  postSlug={entry.id}
+  postSlug={postSlug}
   postCategory={entry.data.category || undefined}
   keywords={entry.data.tags}
   headings={headings}
@@ -160,6 +307,24 @@ const relatedPosts = await getRelatedPosts(entry, 5);
 >
   <!-- KaTeX 按需加载 - 仅在包含数学公式的文章页面 -->
   {hasMath && <KatexManager slot="head" />}
+  <meta slot="head" property="article:published_time" content={publishedIso} />
+  <meta slot="head" property="article:modified_time" content={modifiedIso} />
+  <meta slot="head" property="article:author" content={profileConfig.name} />
+  {entry.data.category && (
+    <meta slot="head" property="article:section" content={entry.data.category} />
+  )}
+  {entry.data.tags.map((tag) => (
+    <meta slot="head" property="article:tag" content={tag} />
+  ))}
+  {postMarkdownUrl && (
+    <link
+      slot="head"
+      rel="alternate"
+      type="text/markdown"
+      title={`${entry.data.title} (Markdown)`}
+      href={postMarkdownUrl}
+    />
+  )}
   
   <script
     is:inline

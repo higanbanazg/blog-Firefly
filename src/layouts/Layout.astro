@@ -96,8 +96,9 @@ if (title) {
 }
 
 let ogImageUrl: string | undefined;
-if (siteConfig.post.generateOgImages && postSlug) {
-	ogImageUrl = new URL(`/og/${postSlug}.png`, Astro.site).toString();
+if (siteConfig.post.generateOgImages) {
+	const ogTarget = postSlug ? `/og/${postSlug}.png` : "/og/site.png";
+	ogImageUrl = new URL(ogTarget, Astro.site).toString();
 }
 
 // canonical 用 Astro.site 拼，不直接用 Astro.url：
@@ -120,6 +121,85 @@ if (!lang) {
 	lang = `${siteConfig.lang}`;
 }
 const siteLang = lang.replace("_", "-");
+const ogLocale = (() => {
+	const norm = siteLang.toLowerCase();
+	if (norm === "zh-cn") return "zh_CN";
+	if (norm === "zh-tw" || norm === "zh-hk") return "zh_TW";
+	if (norm === "en") return "en_US";
+	return siteLang.replace("-", "_");
+})();
+// 单语简体中文面向全球华语读者（大陆 / 港台 / 新马 / 海外华人）：用 zh-Hans + x-default，
+// 避免被搜索引擎狭义绑定到单一国家。
+const hreflangCode = (() => {
+	const norm = siteLang.toLowerCase();
+	if (norm === "zh-cn") return "zh-Hans";
+	if (norm === "zh-tw" || norm === "zh-hk") return "zh-Hant";
+	return siteLang;
+})();
+const llmsUrl = Astro.site ? new URL("/llms.txt", Astro.site).toString() : "";
+const llmsFullUrl = Astro.site
+	? new URL("/llms-full.txt", Astro.site).toString()
+	: "";
+const fallbackOgImageUrl =
+	!ogImageUrl && Astro.site && siteConfig.favicon[0]?.src
+		? new URL(siteConfig.favicon[0].src, Astro.site).toString()
+		: undefined;
+const effectiveOgImageUrl = ogImageUrl || fallbackOgImageUrl;
+const isGeneratedOgCard = Boolean(ogImageUrl);
+const siteOrigin = Astro.site
+	? new URL("/", Astro.site).toString()
+	: new URL("/", siteConfig.site_url).toString();
+const siteLogoUrl = siteConfig.favicon[0]?.src
+	? new URL(siteConfig.favicon[0].src, siteOrigin).toString()
+	: undefined;
+const authorSameAs = profileConfig.links
+	.map((l) => l.url)
+	.filter((u) => /^https?:\/\//i.test(u));
+const siteJsonLd =
+	isHomePageCheck && Astro.site
+		? {
+				"@context": "https://schema.org",
+				"@graph": [
+					{
+						"@type": "WebSite",
+						"@id": `${siteOrigin}#website`,
+						url: siteOrigin,
+						name: siteConfig.title,
+						description: siteConfig.description,
+						inLanguage: siteLang,
+						keywords: siteConfig.keywords,
+						publisher: {
+							"@id": `${siteOrigin}#organization`,
+						},
+						author: {
+							"@id": `${siteOrigin}#author`,
+						},
+					},
+					{
+						"@type": "Organization",
+						"@id": `${siteOrigin}#organization`,
+						name: siteConfig.title,
+						url: siteOrigin,
+						...(siteLogoUrl
+							? {
+									logo: {
+										"@type": "ImageObject",
+										url: siteLogoUrl,
+									},
+								}
+							: {}),
+					},
+					{
+						"@type": "Person",
+						"@id": `${siteOrigin}#author`,
+						name: profileConfig.name,
+						description: profileConfig.bio,
+						url: new URL("/about/", siteOrigin).toString(),
+						...(authorSameAs.length > 0 ? { sameAs: authorSameAs } : {}),
+					},
+				],
+			}
+		: null;
 
 // 使用固定的banner偏移量，position配置用于图片定位
 ---
@@ -169,16 +249,25 @@ const siteLang = lang.replace("_", "-");
       )
     }
     <link rel="canonical" href={canonicalUrl} />
+    <link rel="alternate" hreflang={hreflangCode} href={canonicalUrl} />
+    <link rel="alternate" hreflang="x-default" href={canonicalUrl} />
+    {llmsUrl && <link rel="alternate" type="text/plain" title="LLMs Index" href={llmsUrl} />}
+    {llmsFullUrl && <link rel="alternate" type="text/plain" title="LLMs Full Content" href={llmsFullUrl} />}
     <meta name="author" content={profileConfig.name} />
 
     <meta property="og:site_name" content={siteConfig.title} />
+    <meta property="og:locale" content={ogLocale} />
     <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={pageTitle} />
     <meta
       property="og:description"
       content={description || siteConfig.description || pageTitle}
     />
-    {ogImageUrl && <meta property="og:image" content={ogImageUrl} />}
+    {effectiveOgImageUrl && <meta property="og:image" content={effectiveOgImageUrl} />}
+    {effectiveOgImageUrl && <meta property="og:image:alt" content={pageTitle} />}
+    {isGeneratedOgCard && <meta property="og:image:type" content="image/png" />}
+    {isGeneratedOgCard && <meta property="og:image:width" content="1200" />}
+    {isGeneratedOgCard && <meta property="og:image:height" content="630" />}
     {
       setOGTypeArticle ? (
         <meta property="og:type" content="article" />
@@ -189,7 +278,7 @@ const siteLang = lang.replace("_", "-");
 
     <meta
       name="twitter:card"
-      content={ogImageUrl ? "summary_large_image" : "summary"}
+      content={isGeneratedOgCard ? "summary_large_image" : "summary"}
     />
     <meta name="twitter:url" content={canonicalUrl} />
     <meta name="twitter:title" content={pageTitle} />
@@ -197,7 +286,15 @@ const siteLang = lang.replace("_", "-");
       name="twitter:description"
       content={description || siteConfig.description || pageTitle}
     />
-    {ogImageUrl && <meta name="twitter:image" content={ogImageUrl} />}
+    {effectiveOgImageUrl && <meta name="twitter:image" content={effectiveOgImageUrl} />}
+    {effectiveOgImageUrl && <meta name="twitter:image:alt" content={pageTitle} />}
+    {siteJsonLd && (
+      <script
+        is:inline
+        type="application/ld+json"
+        set:html={JSON.stringify(siteJsonLd)}
+      />
+    )}
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="generator" content={Astro.generator} />

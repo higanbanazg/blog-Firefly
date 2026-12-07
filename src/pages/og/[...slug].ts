@@ -28,7 +28,7 @@ export const getStaticPaths: GetStaticPaths = async () => {
 	const allPosts = await getCollection("posts");
 	const publishedPosts = allPosts.filter((post) => !post.data.draft);
 
-	return publishedPosts.map((post) => {
+	const postPaths = publishedPosts.map((post) => {
 		// 将 id 转换为 slug（移除扩展名）以匹配路由参数
 		const slug = removeFileExtension(post.id);
 		return {
@@ -36,6 +36,21 @@ export const getStaticPaths: GetStaticPaths = async () => {
 			props: { post },
 		};
 	});
+
+	const hasSiteSlug = publishedPosts.some(
+		(post) => removeFileExtension(post.id) === "site",
+	);
+	if (!hasSiteSlug) {
+		return [
+			...postPaths,
+			{
+				params: { slug: "site.png" },
+				props: { post: null },
+			},
+		];
+	}
+
+	return postPaths;
 };
 
 let fontCache: { regular: Buffer | null; bold: Buffer | null } | null = null;
@@ -173,7 +188,7 @@ async function imageToPngBase64(
 
 export async function GET({
 	props,
-}: APIContext<{ post: CollectionEntry<"posts"> }>): Promise<Response> {
+}: APIContext<{ post: CollectionEntry<"posts"> | null }>): Promise<Response> {
 	const { post } = props;
 
 	// Try to fetch fonts from Google Fonts (woff2) at runtime.
@@ -213,14 +228,17 @@ export async function GET({
 	const subtleTextColor = `hsl(${hue}, 10%, 75%)`;
 	const backgroundColor = `hsl(${hue}, 15%, 12%)`;
 
-	const pubDate = post.data.published.toLocaleDateString("zh-CN", {
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		timeZone: siteConfig.timezone || "Asia/Shanghai",
-	});
+	const pubDate = post
+		? post.data.published.toLocaleDateString("zh-CN", {
+				year: "numeric",
+				month: "2-digit",
+				day: "2-digit",
+				timeZone: siteConfig.timezone || "Asia/Shanghai",
+			})
+		: new URL(siteConfig.site_url).host;
 
-	const description = post.data.description;
+	const cardTitle = post ? post.data.title : siteConfig.title;
+	const description = post ? post.data.description : siteConfig.description;
 
 	const template = {
 		type: "div",
@@ -317,7 +335,7 @@ export async function GET({
 													WebkitLineClamp: 3,
 													WebkitBoxOrient: "vertical",
 												},
-												children: post.data.title,
+												children: cardTitle,
 											},
 										},
 									],
