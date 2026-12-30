@@ -2456,7 +2456,7 @@ export function exportAnalyticsCsv(scope: string): {
 		const header = [
 			"日期",
 			"页面浏览量(PV)",
-			"独立访客(UV)",
+			"每日独立IP(UV)",
 			"真实浏览器访问(RUM)",
 			"真实会话(RUM)",
 			"总请求数",

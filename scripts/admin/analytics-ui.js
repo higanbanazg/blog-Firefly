@@ -180,11 +180,11 @@
 				sub: `日均 ${fmtNum(s.avgDailyPv)} · ${deltaBadge(pvMom, momLabel)}`,
 			},
 			{
-				label: `${s.month} CDN 独立 IP 累计`,
-				tag: "含爬虫与资源 · 按日累加",
+				label: `${s.month} CDN 日 UV 累计（独立 IP）`,
+				tag: "含爬虫与资源 · 按日相加",
 				tagCls: "",
 				val: fmtNum(s.uniques),
-				sub: `日均 ${fmtNum(s.avgDailyUv)} · ${deltaBadge(s.uvMomPct, "日均环比")}（含 RSS/图片/404 请求）`,
+				sub: `日均 ${fmtNum(s.avgDailyUv)} · ${deltaBadge(s.uvMomPct, "日均环比")}（跨天访客会重复计入，含 RSS/图片/404 请求）`,
 			},
 			{
 				label: "AI / 搜索爬虫抓取",
@@ -236,7 +236,7 @@
 			fmt: (v) => fmtNum(v),
 		},
 		uniques: {
-			label: "独立访客 (UV)",
+			label: "每日独立 IP (UV)",
 			color: "#3b82f6",
 			get: (r) => r.uniques,
 			fmt: (v) => fmtNum(v),
@@ -667,7 +667,7 @@
 			fmt: (v) => fmtNum(v),
 		},
 		uniques: {
-			label: "月 UV 累计",
+			label: "日 UV 累计（非整月去重）",
 			color: "#3b82f6",
 			get: (m) => m.uniques,
 			fmt: (v) => fmtNum(v),
