@@ -102,6 +102,10 @@ draft: false
 
 建议每天发布 1–2 次，同时正常浏览 Instagram。
 
+5. 怎么确认定位已经恢复正常
+
+在不开启虚拟定位的情况下，手机浏览器访问[meta的广告库](https://www.facebook.com/ads/library/)即可，看显示的地区是否跟ip地区一致，一致即修复完成。
+
 ## 五、使用结束后的处理
 
 - 关闭 Instagram，并从后台退出应用。
