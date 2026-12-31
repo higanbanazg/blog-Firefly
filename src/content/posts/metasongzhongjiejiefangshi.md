@@ -1,11 +1,11 @@
 ---
 title: Muse/Ins/Fb/meta 送中解决办法
 published: 2026-12-31
-description: "通过 iOS 和 Android 虚拟定位解决处理Muse/Ins/Fb/meta 地区定位不对问题"
+description: "通过 iOS 和 Android 虚拟定位软件解决处理Muse/Ins/Fb/meta 地区定位不对问题"
 image: "./images/metasongzhongjiejiefangshi/cover.avif"
 tags: [Muse, Instagram, Facebook, Meta, 虚拟定位]
 category: "教程"
-draft: true
+draft: false
 ---
 
 方法：通过虚拟定位软件和 Instagram 位置共享，处理 Meta / Instagram 地区定位显示异常。
